@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRightLeft, Search, Train, Zap, ShieldCheck, CalendarDays, Armchair, Tag } from 'lucide-react';
+import { ArrowRightLeft, Search, Train, Zap, ShieldCheck, CalendarDays, Armchair, Tag, ChevronDown } from 'lucide-react';
 import { StationInput } from './StationInput';
 import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
@@ -37,6 +37,14 @@ interface HeroSectionProps {
 
 const fieldCls =
   'w-full h-12 pl-10 pr-3 rounded-xl border border-[var(--rw-border)] bg-white/95 dark:bg-[var(--rw-card)] text-[15px] font-medium text-[var(--rw-text)] focus:outline-none focus:ring-2 focus:ring-[var(--rw-primary)]';
+
+const selectCls = `${fieldCls} appearance-none pr-9 cursor-pointer`;
+
+const SelectChevron: React.FC = () => (
+  <span className="pointer-events-none absolute right-3 bottom-4 text-[var(--rw-muted)]" aria-hidden="true">
+    <ChevronDown className="w-4 h-4" />
+  </span>
+);
 
 const FieldIcon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="pointer-events-none absolute left-3.5 bottom-3.5 text-[var(--rw-muted)]" aria-hidden="true">
@@ -95,26 +103,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <FieldIcon>
             <Armchair className="w-4 h-4" />
           </FieldIcon>
-          <select value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={fieldCls}>
+          <select value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={selectCls}>
             {CLASS_OPTIONS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>
             ))}
           </select>
+          <SelectChevron />
         </label>
         <label className="relative block">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Quota</span>
           <FieldIcon>
             <Tag className="w-4 h-4" />
           </FieldIcon>
-          <select value={quota} onChange={(e) => setQuota(e.target.value)} className={fieldCls}>
+          <select value={quota} onChange={(e) => setQuota(e.target.value)} className={selectCls}>
             {IRCTC_QUOTAS.map((q) => (
               <option key={q.code} value={q.code}>
                 {q.label}
               </option>
             ))}
           </select>
+          <SelectChevron />
         </label>
         <div className="col-span-2 md:col-span-1 flex items-end">
           <button
@@ -133,10 +143,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section className="w-full no-print px-3 sm:px-6 pt-3 sm:pt-5">
       {/* Framed cinematic hero */}
-      <div className="relative max-w-[1400px] mx-auto rounded-[22px] sm:rounded-[30px] overflow-hidden shadow-[0_24px_60px_rgba(60,40,20,0.18)]">
+      {/* The photo layer clips to the rounded frame; the content layer doesn't, so dropdowns can spill out over the page. */}
+      <div className="relative z-10 max-w-[1400px] mx-auto rounded-[22px] sm:rounded-[30px] shadow-[0_24px_60px_rgba(60,40,20,0.18)]">
+        <div className="absolute inset-0 rounded-[22px] sm:rounded-[30px] overflow-hidden" aria-hidden="true">
         <img
           src="/hero-train.jpg"
-          alt="An Indian passenger train crossing a steel bridge over a river valley in warm evening light"
+          alt=""
           className="absolute inset-0 w-full h-full object-cover object-[65%_center]"
           fetchPriority="high"
         />
@@ -149,6 +161,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               'linear-gradient(180deg, rgba(25,16,8,0.55) 0%, rgba(25,16,8,0.08) 28%, rgba(25,16,8,0.12) 55%, rgba(25,16,8,0.55) 100%), linear-gradient(90deg, rgba(40,22,8,0.55) 0%, rgba(40,22,8,0) 60%)',
           }}
         />
+        </div>
 
         <div className="relative flex flex-col min-h-[440px] sm:min-h-[560px] lg:min-h-[640px]">
           {nav}

@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { CLASS_NAMES } from './resultUtils';
+import type { RouteItinerary } from '../../types';
+import { CLASS_NAMES, isChange, legDep } from './resultUtils';
+
+export type JourneyType = 'ALL' | 'DIRECT' | 'CHANGE';
 
 export interface ResultFilters {
+  journeyType: JourneyType;
   category: string;
   travelClass: string;
   departure: 'ALL' | 'MORNING' | 'AFTERNOON' | 'NIGHT';
@@ -17,6 +21,7 @@ export interface ResultFilters {
 }
 
 export const DEFAULT_FILTERS: ResultFilters = {
+  journeyType: 'ALL',
   category: 'ALL',
   travelClass: 'ALL',
   departure: 'ALL',
@@ -30,10 +35,17 @@ export const DEFAULT_FILTERS: ResultFilters = {
   trainText: '',
 };
 
-export function countActiveFilters(f: ResultFilters, baseClass: string): number {
+export const JOURNEY_TYPES: { id: JourneyType; label: string; short: string }[] = [
+  { id: 'ALL', label: 'All journeys', short: 'All' },
+  { id: 'DIRECT', label: 'Direct (one train)', short: 'Direct' },
+  { id: 'CHANGE', label: 'Train + train (1 change)', short: 'Train + train' },
+];
+
+/** Panel filters only. The journey type has its own toggle on the page, so it isn't counted here. */
+export function countActiveFilters(f: ResultFilters): number {
   let n = 0;
   if (f.category !== 'ALL') n++;
-  if (f.travelClass !== baseClass) n++;
+  if (f.travelClass !== 'ALL') n++;
   if (f.departure !== 'ALL') n++;
   if (f.maxDurationHours) n++;
   if (f.onlyAvailable) n++;
@@ -44,6 +56,64 @@ export function countActiveFilters(f: ResultFilters, baseClass: string): number 
   if (f.maxFare) n++;
   if (f.trainText.trim()) n++;
   return n;
+}
+
+const DEPARTURE_LABEL: Record<ResultFilters['departure'], string> = {
+  ALL: 'Any time',
+  MORNING: 'Morning departures',
+  AFTERNOON: 'Afternoon departures',
+  NIGHT: 'Evening and night departures',
+};
+
+/** Each active panel filter as a short label plus the change that removes it. */
+export function activeFilterChips(f: ResultFilters, hubs: { code: string; name?: string | null }[]): { key: string; label: string; clear: Partial<ResultFilters> }[] {
+  const out: { key: string; label: string; clear: Partial<ResultFilters> }[] = [];
+  if (f.category !== 'ALL') out.push({ key: 'category', label: TRAIN_CATEGORIES.find((c) => c.id === f.category)?.label || f.category, clear: { category: 'ALL' } });
+  if (f.travelClass !== 'ALL') out.push({ key: 'class', label: `${CLASS_NAMES[f.travelClass] || f.travelClass} (${f.travelClass})`, clear: { travelClass: 'ALL' } });
+  if (f.departure !== 'ALL') out.push({ key: 'departure', label: DEPARTURE_LABEL[f.departure], clear: { departure: 'ALL' } });
+  if (f.maxDurationHours) out.push({ key: 'duration', label: `Up to ${f.maxDurationHours} hours`, clear: { maxDurationHours: 0 } });
+  if (f.onlyAvailable) out.push({ key: 'available', label: 'Seats available only', clear: { onlyAvailable: false } });
+  if (!f.includeTicketTricks) out.push({ key: 'tricks', label: 'No split tickets', clear: { includeTicketTricks: true } });
+  if (f.sameStationOnly) out.push({ key: 'same', label: 'Same station change', clear: { sameStationOnly: false } });
+  if (f.minLayoverMinutes) out.push({ key: 'layover', label: `Layover ${f.minLayoverMinutes / 60}h or more`, clear: { minLayoverMinutes: 0 } });
+  if (f.hub !== 'ALL') {
+    const h = hubs.find((x) => x.code === f.hub);
+    out.push({ key: 'hub', label: `Via ${h?.name || f.hub}`, clear: { hub: 'ALL' } });
+  }
+  if (f.maxFare) out.push({ key: 'fare', label: `Up to ₹${f.maxFare.toLocaleString('en-IN')}`, clear: { maxFare: 0 } });
+  if (f.trainText.trim()) out.push({ key: 'text', label: `“${f.trainText.trim()}”`, clear: { trainText: '' } });
+  return out;
+}
+
+/** Applies every filter, including the journey type, to a list of options. */
+export function applyFilters(routes: RouteItinerary[], f: ResultFilters): RouteItinerary[] {
+  const q = f.trainText.toLowerCase().trim();
+  return routes.filter((it) => {
+    if (f.journeyType === 'DIRECT' && isChange(it)) return false;
+    if (f.journeyType === 'CHANGE' && !isChange(it)) return false;
+    if (!f.includeTicketTricks && (it.lifehack_type || it.type === 'SAME_TRAIN_SPLIT' || it.type === 'POINT_BEYOND')) return false;
+    if (f.onlyAvailable && it.booking_confidence !== 'CONFIRMED') return false;
+    if (f.category !== 'ALL') {
+      const ok = it.primary_category === f.category || it.legs.some((l) => l.category?.category === f.category);
+      if (!ok) return false;
+    }
+    if (f.hub !== 'ALL' && it.hub !== f.hub) return false;
+    if (f.sameStationOnly && isChange(it) && it.inter_station_transfer) return false;
+    if (f.minLayoverMinutes > 0 && isChange(it) && (it.layover_minutes || 0) < f.minLayoverMinutes) return false;
+    if (f.travelClass !== 'ALL' && !it.legs.every((l) => f.travelClass in (l.seats || {}) || f.travelClass in (l.fares || {}))) return false;
+    if (f.maxDurationHours > 0 && (!it.total_duration_minutes || it.total_duration_minutes > f.maxDurationHours * 60)) return false;
+    if (f.maxFare > 0 && (!(it.best_fare > 0) || it.best_fare > f.maxFare)) return false;
+    if (f.departure !== 'ALL' && it.legs[0]) {
+      const hour = parseInt(legDep(it.legs[0]).split(':')[0], 10);
+      if (!Number.isNaN(hour)) {
+        if (f.departure === 'MORNING' && (hour < 4 || hour >= 12)) return false;
+        if (f.departure === 'AFTERNOON' && (hour < 12 || hour >= 17)) return false;
+        if (f.departure === 'NIGHT' && hour < 17 && hour >= 4) return false;
+      }
+    }
+    if (q && !it.legs.some((l) => String(l.train_no).toLowerCase().includes(q) || (l.train_name || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
 }
 
 export const TRAIN_CATEGORIES = [
@@ -61,7 +131,7 @@ export const TRAIN_CATEGORIES = [
 interface FiltersPanelProps {
   open: boolean;
   value: ResultFilters;
-  baseClass: string;
+  routes: RouteItinerary[];
   hubs: { code: string; name?: string | null }[];
   onApply: (f: ResultFilters) => void;
   onClose: () => void;
@@ -77,26 +147,32 @@ const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, 
 const selectCls =
   'w-full h-10 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[14px] text-[var(--rw-text)]';
 
-export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseClass, hubs, onApply, onClose }) => {
+export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, routes, hubs, onApply, onClose }) => {
   const [draft, setDraft] = useState<ResultFilters>(value);
   const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
-  useEffect(() => {
-    if (open) {
-      setDraft(value);
-      // Move focus into the dialog for keyboard and screen-reader users.
-      setTimeout(() => panelRef.current?.querySelector<HTMLElement>('button, input, select')?.focus(), 0);
-    }
-  }, [open, value]);
-
+  // Start from the applied filters each time the panel opens (not on every parent render).
   useEffect(() => {
     if (!open) return;
+    setDraft(value);
+    const t = setTimeout(() => panelRef.current?.querySelector<HTMLElement>('button, input, select')?.focus(), 0);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const matchCount = useMemo(() => (open ? applyFilters(routes, draft).length : 0), [open, routes, draft]);
 
   if (!open) return null;
 
@@ -110,7 +186,7 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
         role="dialog"
         aria-modal="true"
         aria-labelledby="rw-filters-title"
-        className="relative w-full sm:w-[420px] max-h-[88vh] sm:max-h-none sm:h-full bg-[var(--rw-card)] text-[var(--rw-text)] rounded-t-[20px] sm:rounded-none sm:rounded-l-[20px] shadow-2xl flex flex-col"
+        className="relative w-full sm:w-[420px] max-h-[88dvh] sm:max-h-none sm:h-full min-h-0 bg-[var(--rw-card)] text-[var(--rw-text)] rounded-t-[20px] sm:rounded-none sm:rounded-l-[20px] shadow-2xl flex flex-col"
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-[var(--rw-border)]">
           <h2 id="rw-filters-title" className="text-[18px] font-semibold">
@@ -121,7 +197,27 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5">
+          <Group title="Journey type">
+            <div className="flex flex-wrap gap-2">
+              {JOURNEY_TYPES.map((j) => (
+                <button
+                  key={j.id}
+                  type="button"
+                  aria-pressed={draft.journeyType === j.id}
+                  onClick={() => set('journeyType', j.id)}
+                  className={`h-9 px-3 rounded-full border text-[13px] ${
+                    draft.journeyType === j.id
+                      ? 'border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] font-semibold'
+                      : 'border-[var(--rw-border)] text-[var(--rw-text)]'
+                  }`}
+                >
+                  {j.label}
+                </button>
+              ))}
+            </div>
+          </Group>
+
           <Group title="Train type">
             <div className="flex flex-wrap gap-2">
               {TRAIN_CATEGORIES.map((c) => (
@@ -154,7 +250,7 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
                 </option>
               ))}
             </select>
-            <p className="text-[12px] text-[var(--rw-muted)] mt-1.5">Shows options where every train offers this class.</p>
+            <p className="text-[12px] text-[var(--rw-muted)] mt-1.5">Shows options where every train runs this class.</p>
           </Group>
 
           <Group title="Departure time">
@@ -249,19 +345,19 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
           <button
             type="button"
             className="rw-btn-secondary flex-1 h-11 rounded-xl text-[14px] font-semibold"
-            onClick={() => setDraft({ ...DEFAULT_FILTERS, travelClass: baseClass })}
+            onClick={() => setDraft({ ...DEFAULT_FILTERS })}
           >
-            Reset
+            Reset all
           </button>
           <button
             type="button"
-            className="flex-1 h-11 rounded-xl text-[14px] font-semibold bg-[var(--rw-primary)] text-white hover:opacity-95"
+            className="flex-[1.4] h-11 rounded-xl text-[14px] font-semibold bg-[var(--rw-primary)] text-white hover:opacity-95 disabled:opacity-60"
             onClick={() => {
               onApply(draft);
               onClose();
             }}
           >
-            Apply
+            {matchCount === 0 ? 'No matches, apply anyway' : `Show ${matchCount} ${matchCount === 1 ? 'option' : 'options'}`}
           </button>
         </div>
       </div>

@@ -5,8 +5,6 @@ import {
   Info,
   ExternalLink,
   X,
-  Sun,
-  Moon,
   Zap,
   RotateCcw,
   Menu,
@@ -24,13 +22,12 @@ import { CoachSeatVisualizerModal } from './components/CoachSeatVisualizerModal'
 import { FareBreakdownModal } from './components/FareBreakdownModal';
 import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
-const InteractiveTrainCanvas = React.lazy(() =>
-  import('./components/InteractiveTrainCanvas').then((m) => ({ default: m.InteractiveTrainCanvas }))
-);
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
 import { ResultsWorkspace } from './components/results/ResultsWorkspace';
 import { WorkspaceNav } from './components/results/WorkspaceNav';
+import { JourneysPage } from './components/pages/JourneysPage';
+import { ToolsPage } from './components/pages/ToolsPage';
 import { ToastProvider, useToast } from './components/Toast';
 import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
 import { searchRoutesREST, searchStations } from './services/api';
@@ -90,7 +87,7 @@ function formatDDMMYYYYToISO(dateStr: string): string {
 
 const MainApp: React.FC = () => {
   const { showToast } = useToast();
-  const { toggleTheme, isDark, use12Hour, toggleTimeFormat, uiTheme, setUiTheme, accentColor, setAccentColor } = useTheme();
+  const { use12Hour, toggleTimeFormat, uiTheme, setUiTheme, accentColor, setAccentColor } = useTheme();
 
   // Boot sequence state: Display the iconic train boot loader on page refresh/load
   const [isBooting, setIsBooting] = useState<boolean>(true);
@@ -100,7 +97,7 @@ const MainApp: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'JOURNEYS' | 'TOOLS'>('OPTIMIZER');
 
   // Close menu on click outside
   useEffect(() => {
@@ -209,7 +206,7 @@ const MainApp: React.FC = () => {
     try {
       const stored = localStorage.getItem('irctc_agent_recent_searches');
       if (stored) {
-        setRecentSearches(JSON.parse(stored).slice(0, 5));
+        setRecentSearches(JSON.parse(stored).slice(0, 10));
       }
     } catch {
       // Ignore storage errors
@@ -224,7 +221,7 @@ const MainApp: React.FC = () => {
         ...prev.filter(
           (s) => !(s.from.code === from.code && s.to.code === to.code)
         ),
-      ].slice(0, 5);
+      ].slice(0, 10);
       try {
         localStorage.setItem('irctc_agent_recent_searches', JSON.stringify(updated));
       } catch {
@@ -337,6 +334,7 @@ const MainApp: React.FC = () => {
   };
 
   const showWorkspace = activeMode === 'OPTIMIZER' && hasSearched;
+  const showPage = activeMode === 'JOURNEYS' || activeMode === 'TOOLS';
   const showHome = activeMode === 'OPTIMIZER' && !hasSearched;
 
   // Settings menu (shared by the home header and the results navigation)
@@ -412,23 +410,6 @@ const MainApp: React.FC = () => {
                       </div>
 
                       <div className="py-1 space-y-0.5">
-                        {/* Theme Toggle Inside Menu Bar */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            toggleTheme();
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
-                            <span>Theme</span>
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
-                            {isDark ? 'Dark' : 'Light'}
-                          </span>
-                        </button>
-
                         {/* 12hr / 24hr Time Format Toggle */}
                         <button
                           type="button"
@@ -523,24 +504,46 @@ const MainApp: React.FC = () => {
                 </div>
   );
 
-  // Shared navigation (results page bar and the bar on the homepage photo)
+  const storeRecent = (list: RecentSearchItem[]) => {
+    try {
+      localStorage.setItem('irctc_agent_recent_searches', JSON.stringify(list));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Shared navigation (results page, My journeys, Tools, and the bar on the homepage photo)
   const navProps = {
-    onHome: handleResetSearch,
-    recent: recentSearches,
-    onOpenRecent: (r: RecentSearchItem) => {
-      setFromStation(r.from);
-      setToStation(r.to);
-      setJourneyDate(r.date);
-      executeSearch(r.from, r.to, r.date, quota);
+    onHome: () => {
+      setActiveMode('OPTIMIZER');
+      handleResetSearch();
+    },
+    onSearch: () => {
+      setActiveMode('OPTIMIZER');
+      if (hasSearched) setIsEditOpen(true);
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    onJourneys: () => {
+      setActiveMode('JOURNEYS');
+      window.scrollTo({ top: 0 });
+    },
+    onTools: () => {
+      setActiveMode('TOOLS');
+      window.scrollTo({ top: 0 });
     },
     onPnr: () => setIsPnrModalOpen(true),
     onAiAgent: () => setActiveMode('AGENT'),
-    tools: [
-      { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
-      { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
-      { label: 'How it works', onClick: () => setIsHowItWorksOpen(true) },
-    ],
     settingsSlot: settingsMenu,
+  };
+
+  const openRecent = (r: RecentSearchItem) => {
+    const today = new Date().toISOString().split('T')[0];
+    const date = r.date && r.date >= today ? r.date : getTomorrowDateStr();
+    setActiveMode('OPTIMIZER');
+    setFromStation(r.from);
+    setToStation(r.to);
+    setJourneyDate(date);
+    executeSearch(r.from, r.to, date, quota);
   };
 
   // Edit search panel (results page): reuses the existing search fields and handlers.
@@ -630,11 +633,11 @@ const MainApp: React.FC = () => {
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
       <div
-        className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} ${showWorkspace ? 'rw' : showHome ? 'rw rw-warm' : 'text-zinc-900 dark:text-zinc-100'} flex flex-col font-sans`}
-        style={showWorkspace || showHome ? undefined : { backgroundColor: 'var(--surface-bg)' }}
+        className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} ${showWorkspace || showPage ? 'rw' : showHome ? 'rw rw-warm' : 'text-zinc-900 dark:text-zinc-100'} flex flex-col font-sans`}
+        style={showWorkspace || showHome || showPage ? undefined : { backgroundColor: 'var(--surface-bg)' }}
       >
-        {showWorkspace ? (
-          <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
+        {showWorkspace || showPage ? (
+          <WorkspaceNav {...navProps} current={activeMode === 'JOURNEYS' ? 'journeys' : activeMode === 'TOOLS' ? 'tools' : 'search'} />
         ) : showHome ? null : (
 
         <header className="relative border-b border-zinc-200/80 dark:border-zinc-800/80 glass-card bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40 no-print transition-all">
@@ -728,6 +731,38 @@ const MainApp: React.FC = () => {
               }}
             />
           </main>
+        ) : activeMode === 'JOURNEYS' ? (
+          <main className="flex-1 w-full">
+            <JourneysPage
+              recent={recentSearches}
+              onOpen={openRecent}
+              onRemove={(r) =>
+                setRecentSearches((prev) => {
+                  const next = prev.filter((x) => !(x.from.code === r.from.code && x.to.code === r.to.code && x.date === r.date));
+                  storeRecent(next);
+                  return next;
+                })
+              }
+              onClear={() => {
+                setRecentSearches([]);
+                storeRecent([]);
+              }}
+              onNewSearch={() => {
+                setActiveMode('OPTIMIZER');
+                if (hasSearched) handleResetSearch();
+              }}
+            />
+          </main>
+        ) : activeMode === 'TOOLS' ? (
+          <main className="flex-1 w-full">
+            <ToolsPage
+              onTrackTrain={() => setIsTrackModalOpen(true)}
+              onPnr={() => setIsPnrModalOpen(true)}
+              onSeatHop={() => setActiveMode('VACANCY')}
+              onAiAgent={() => setActiveMode('AGENT')}
+              onHowItWorks={() => setIsHowItWorksOpen(true)}
+            />
+          </main>
         ) : activeMode === 'VACANCY' ? (
           <main className="flex-1 w-full">
             <VacancyFinderView />
@@ -749,7 +784,7 @@ const MainApp: React.FC = () => {
               setTravelClass={setSearchClass}
               onSubmit={handleSearchSubmit}
               isSearching={isSearching}
-              nav={<WorkspaceNav {...navProps} variant="hero" activeLabel="Explore" onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />}
+              nav={<WorkspaceNav {...navProps} variant="hero" searchLabel="Explore" />}
             />
           )}
           {hasSearched ? (
@@ -774,14 +809,7 @@ const MainApp: React.FC = () => {
               />
             </main>
           ) : (
-            <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
-              {/* Realistic 3D Interactive Moving Train Visualizer (before search) - Hidden on mobile screens */}
-              <div className="hidden md:block max-w-4xl mx-auto w-full space-y-4 animate-slide-up">
-                <React.Suspense fallback={null}>
-                  <InteractiveTrainCanvas isDark={isDark} />
-                </React.Suspense>
-              </div>
-            </main>
+            <div className="flex-1" />
           )}
         </>
       )}

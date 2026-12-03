@@ -101,6 +101,15 @@ export interface LiveStatusStop {
   has_departed: boolean;
 }
 
+export interface PnrPassenger {
+  number: number | string;
+  booking_status: string | null;
+  current_status: string | null;
+  coach: string | null;
+  berth: string | number | null;
+  prediction?: string | null;
+}
+
 export interface PnrStatusResponse {
   pnr: string;
   train_no: string | null;
@@ -112,7 +121,13 @@ export interface PnrStatusResponse {
   travel_class: string | null;
   chart_prepared: boolean;
   passenger_count: number | null;
-  passenger_status: string | null;
+  /** Normalised passenger list (newer backend). */
+  passengers?: PnrPassenger[];
+  /** Older backend: whatever the provider sent, which may be a list of objects. */
+  passenger_status?: unknown;
+  reservation_upto?: string | null;
+  quota?: string | null;
+  checked_at?: string | null;
   departure_time: string | null;
   arrival_time: string | null;
   platform: string | null;

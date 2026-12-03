@@ -7,3 +7,10 @@ services:
     region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
+    # Only rebuild the API when server-side files change, so website-only
+    # edits (served by Vercel) don't restart it.
+    buildFilter:
+      paths:
+        - backend/**
+        - Dockerfile
+        - render.yaml

@@ -132,3 +132,45 @@ export const ddmmyyyy = (iso: string): string => {
 export function classBookingLink(trainNo: string, iso: string, from: string, to: string, cls: string, quota: string): string {
   return `https://www.irctc.co.in/nget/booking?trainNo=${trainNo}&date=${ddmmyyyy(iso)}&from=${from}&to=${to}&class=${cls}&quota=${quota || 'GN'}`;
 }
+
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "1 January 2026" */
+export function formatFullDate(iso?: string | null): string | null {
+  const d = iso ? parseIso(iso) : null;
+  if (!d) return null;
+  return `${d.getDate()} ${FULL_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/**
+ * Older API responses carry "04-Dec 12:20" style strings without a year. Derive the ISO date
+ * from that day and month, taking the year from the searched journey date (rolling into the
+ * next year for a December to January crossing). Returns undefined when it can't be parsed.
+ */
+export function isoFromDayMonth(raw: string | undefined, journeyIso: string): string | undefined {
+  const m = /^(\d{1,2})-([A-Za-z]{3})/.exec((raw || '').trim());
+  const j = parseIso(journeyIso);
+  if (!m || !j) return undefined;
+  const month = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  if (month < 0) return undefined;
+  let year = j.getFullYear();
+  if (month < j.getMonth() - 6) year += 1; // e.g. journey 31 Dec, arrival 01 Jan
+  if (month > j.getMonth() + 6) year -= 1;
+  return toIso(new Date(year, month, +m[1]));
+}
+
+/** Fill missing dep_date / arr_date on legs from the formatted strings, when possible. */
+export function withLegDates(it: RouteItinerary, journeyIso: string): RouteItinerary {
+  if (it.legs.every((l) => l.dep_date && l.arr_date)) return it;
+  return {
+    ...it,
+    legs: it.legs.map((l) => ({
+      ...l,
+      dep_date: l.dep_date || isoFromDayMonth(l.departure, journeyIso),
+      arr_date: l.arr_date || isoFromDayMonth(l.arrival, journeyIso),
+    })),
+  };
+}
+
+/** Seats shown as Available on the itinerary (what the old "Confirmed" tab used). */
+export const hasConfirmedSeats = (it: RouteItinerary): boolean => it.booking_confidence === 'CONFIRMED';

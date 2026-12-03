@@ -1,10 +1,21 @@
 import React from 'react';
-import { ArrowRightLeft, Search, Train, Zap, ShieldCheck } from 'lucide-react';
+import { ArrowRightLeft, Search, Train, Zap, ShieldCheck, CalendarDays, Armchair, Tag } from 'lucide-react';
 import { StationInput } from './StationInput';
 import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
 
 const TODAY_ISO = new Date().toISOString().split('T')[0];
+
+const CLASS_OPTIONS: [string, string][] = [
+  ['ALL', 'All classes'],
+  ['1A', 'AC First Class (1A)'],
+  ['2A', 'AC 2 Tier (2A)'],
+  ['3A', 'AC 3 Tier (3A)'],
+  ['3E', 'AC 3 Economy (3E)'],
+  ['SL', 'Sleeper (SL)'],
+  ['CC', 'AC Chair Car (CC)'],
+  ['2S', 'Second Sitting (2S)'],
+];
 
 interface HeroSectionProps {
   fromStation: StationItem | null;
@@ -16,9 +27,22 @@ interface HeroSectionProps {
   setJourneyDate: (d: string) => void;
   quota: string;
   setQuota: (q: string) => void;
+  travelClass: string;
+  setTravelClass: (c: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   isSearching: boolean;
+  /** Navigation bar rendered on top of the photo. */
+  nav?: React.ReactNode;
 }
+
+const fieldCls =
+  'w-full h-12 pl-10 pr-3 rounded-xl border border-[var(--rw-border)] bg-white/95 dark:bg-[var(--rw-card)] text-[15px] font-medium text-[var(--rw-text)] focus:outline-none focus:ring-2 focus:ring-[var(--rw-primary)]';
+
+const FieldIcon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="pointer-events-none absolute left-3.5 bottom-3.5 text-[var(--rw-muted)]" aria-hidden="true">
+    {children}
+  </span>
+);
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   fromStation,
@@ -30,144 +54,139 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   setJourneyDate,
   quota,
   setQuota,
+  travelClass,
+  setTravelClass,
   onSubmit,
   isSearching,
+  nav,
 }) => {
+  const searchCard = (
+    <form
+      onSubmit={onSubmit}
+      aria-label="Search trains"
+      className="rounded-[22px] border border-white/60 dark:border-[var(--rw-border)] bg-white/80 dark:bg-[var(--rw-card)]/95 backdrop-blur-md shadow-[0_18px_50px_rgba(20,16,10,0.25)] p-4 sm:p-5 space-y-3"
+    >
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-2.5 md:gap-3 items-end">
+        <StationInput label="From" value={fromStation} onChange={setFromStation} placeholder="Station, city or code" size="lg" />
+        <div className="flex items-center justify-center -my-1 md:my-0 md:pb-1">
+          <button
+            type="button"
+            onClick={handleSwap}
+            title="Swap origin and destination"
+            aria-label="Swap origin and destination"
+            className="w-11 h-11 rounded-full border border-[var(--rw-border)] bg-white dark:bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-sm flex items-center justify-center hover:border-[var(--rw-primary)] transition"
+          >
+            <ArrowRightLeft className="w-4 h-4 rotate-90 md:rotate-0" />
+          </button>
+        </div>
+        <StationInput label="To" value={toStation} onChange={setToStation} placeholder="Station, city or code" size="lg" />
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-[1fr_1fr_1fr_1.1fr] gap-2.5 md:gap-3">
+        <label className="relative col-span-2 md:col-span-1 block">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Date</span>
+          <FieldIcon>
+            <CalendarDays className="w-4 h-4" />
+          </FieldIcon>
+          <input type="date" value={journeyDate} min={TODAY_ISO} onChange={(e) => setJourneyDate(e.target.value)} className={fieldCls} />
+        </label>
+        <label className="relative block">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Class</span>
+          <FieldIcon>
+            <Armchair className="w-4 h-4" />
+          </FieldIcon>
+          <select value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={fieldCls}>
+            {CLASS_OPTIONS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="relative block">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Quota</span>
+          <FieldIcon>
+            <Tag className="w-4 h-4" />
+          </FieldIcon>
+          <select value={quota} onChange={(e) => setQuota(e.target.value)} className={fieldCls}>
+            {IRCTC_QUOTAS.map((q) => (
+              <option key={q.code} value={q.code}>
+                {q.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="col-span-2 md:col-span-1 flex items-end">
+          <button
+            type="submit"
+            disabled={isSearching}
+            className="w-full h-12 rounded-xl bg-[var(--rw-primary)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-md hover:opacity-95 disabled:opacity-60"
+          >
+            <Search className="w-4 h-4" aria-hidden="true" />
+            {isSearching ? 'Searching…' : 'Find trains'}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+
   return (
-    <section className="relative w-full no-print">
-      {/* Cinematic Hero Image */}
-      <div className="relative h-[420px] sm:h-[480px] lg:h-[560px] w-full overflow-hidden">
+    <section className="w-full no-print px-3 sm:px-6 pt-3 sm:pt-5">
+      {/* Framed cinematic hero */}
+      <div className="relative max-w-[1400px] mx-auto rounded-[22px] sm:rounded-[30px] overflow-hidden shadow-[0_24px_60px_rgba(60,40,20,0.18)]">
         <img
           src="/hero-train.jpg"
-          alt="An Indian passenger train crossing a bridge over a river valley at sunset"
-          className="absolute inset-0 w-full h-full object-cover motion-safe:scale-105 motion-safe:transition-transform motion-safe:duration-[8000ms]"
+          alt="An Indian passenger train crossing a steel bridge over a river valley in warm evening light"
+          className="absolute inset-0 w-full h-full object-cover object-[65%_center]"
+          fetchPriority="high"
         />
-        {/* Gradient overlay for legible text */}
+        {/* Warm gradient so text stays legible */}
         <div
           className="absolute inset-0"
+          aria-hidden="true"
           style={{
             background:
-              'linear-gradient(180deg, rgba(10,12,20,0.35) 0%, rgba(10,12,20,0.1) 35%, rgba(10,12,20,0.75) 100%), linear-gradient(90deg, rgba(10,12,20,0.55) 0%, rgba(10,12,20,0.05) 55%)',
+              'linear-gradient(180deg, rgba(25,16,8,0.55) 0%, rgba(25,16,8,0.08) 28%, rgba(25,16,8,0.12) 55%, rgba(25,16,8,0.55) 100%), linear-gradient(90deg, rgba(40,22,8,0.55) 0%, rgba(40,22,8,0) 60%)',
           }}
         />
 
-        <div className="relative h-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col justify-center pb-24 sm:pb-28">
-          <h1 className="text-[34px] sm:text-5xl lg:text-[60px] font-bold tracking-tight text-white leading-[1.05] max-w-xl drop-shadow-sm">
-            Find your way across India.
-          </h1>
-          <p className="mt-3 text-base sm:text-lg text-white/90 max-w-md">
-            Smarter routes. Better chances. Calmer journeys.
-          </p>
+        <div className="relative flex flex-col min-h-[440px] sm:min-h-[560px] lg:min-h-[640px]">
+          {nav}
+          <div className="flex-1 flex flex-col justify-center px-5 sm:px-12 lg:px-16 pb-6 md:pb-44 lg:pb-48">
+            <h1 className="text-[36px] sm:text-[52px] lg:text-[64px] font-bold tracking-tight text-white leading-[1.04] max-w-[16ch] drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)]">
+              Find your way across India.
+            </h1>
+            <p className="mt-3 sm:mt-4 text-[16px] sm:text-[20px] text-white/92 max-w-xl drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)]">
+              Smarter routes. Better chances. Calmer journeys.
+            </p>
+          </div>
+
+          {/* Desktop/tablet: search card sits on the lower edge of the photo */}
+          <div className="hidden md:block absolute inset-x-0 bottom-0 px-8 lg:px-16 pb-8 lg:pb-10">
+            <div className="max-w-[1040px] mx-auto">{searchCard}</div>
+          </div>
         </div>
       </div>
 
-      {/* Translucent Search Surface anchored at hero's lower edge */}
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 -mt-16 sm:-mt-20">
-        <form
-          onSubmit={onSubmit}
-          className="rounded-[22px] sm:rounded-[26px] border border-[var(--warm-border)] bg-white/92 dark:bg-zinc-900/92 backdrop-blur-md shadow-xl p-4 sm:p-6 space-y-3 sm:space-y-4"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-11 gap-2.5 items-end">
-            <div className="md:col-span-5">
-              <StationInput
-                label="From"
-                value={fromStation}
-                onChange={setFromStation}
-                placeholder="Search origin station or city..."
-                size="lg"
-              />
-            </div>
-            <div className="md:col-span-1 flex items-center justify-center -my-1.5 md:my-0 md:pb-0.5 z-10">
-              <button
-                type="button"
-                onClick={handleSwap}
-                title="Swap Origin and Destination"
-                className="p-2.5 sm:p-3 rounded-full border border-[var(--warm-border)] hover:border-current bg-white dark:bg-zinc-800 transition active:scale-90 shadow-sm flex items-center justify-center cursor-pointer"
-                style={{ color: 'var(--accent)' }}
-              >
-                <ArrowRightLeft className="w-4 h-4 rotate-90 md:rotate-0 transition-transform" />
-              </button>
-            </div>
-            <div className="md:col-span-5">
-              <StationInput
-                label="To"
-                value={toStation}
-                onChange={setToStation}
-                placeholder="Search destination station or city..."
-                size="lg"
-              />
-            </div>
-          </div>
+      {/* Phones: search card in normal flow so the photo never covers it */}
+      <div className="md:hidden relative z-10 -mt-6 px-1">{searchCard}</div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-            <div className="col-span-2 sm:col-span-1">
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
-                Date
-              </label>
-              <input
-                type="date"
-                value={journeyDate}
-                min={TODAY_ISO}
-                onChange={e => setJourneyDate(e.target.value)}
-                className="w-full px-3.5 py-3 bg-white dark:bg-zinc-950 border border-[var(--warm-border)] rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 transition shadow-xs"
-                style={{ color: 'var(--ink)', ['--tw-ring-color' as any]: 'var(--accent)' }}
-              />
-            </div>
-            <div className="col-span-1">
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
-                Quota
-              </label>
-              <select
-                value={quota}
-                onChange={e => setQuota(e.target.value)}
-                className="w-full px-2.5 py-3 bg-white dark:bg-zinc-950 border border-[var(--warm-border)] rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 transition shadow-xs"
-                style={{ color: 'var(--ink)', ['--tw-ring-color' as any]: 'var(--accent)' }}
-              >
-                {IRCTC_QUOTAS.map(q => (
-                  <option key={q.code} value={q.code}>
-                    {q.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2 flex items-end">
-              <button
-                type="submit"
-                disabled={isSearching}
-                className="w-full py-3 px-5 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md active:scale-[0.98] disabled:opacity-60"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                {isSearching ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Searching...
-                  </>
-                ) : (
-                  <>
-                    <Search className="w-4 h-4" />
-                    Find trains
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {/* Trust / capability row */}
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-4 text-xs sm:text-sm font-medium" style={{ color: 'var(--muted)' }}>
-          <span className="flex items-center gap-1.5">
-            <Train className="w-3.5 h-3.5" />
-            8,566+ stations
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5" />
-            Direct + alternate routes
-          </span>
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Live availability when supported
-          </span>
-        </div>
+      {/* Trust row */}
+      <div className="max-w-[1400px] mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-5 sm:mt-6 text-[13px] sm:text-[14px] font-medium text-[var(--rw-muted)]">
+        <span className="flex items-center gap-1.5">
+          <Train className="w-4 h-4" aria-hidden="true" />
+          8,566+ stations
+        </span>
+        <span className="hidden sm:block w-px h-4 bg-[var(--rw-border)]" aria-hidden="true" />
+        <span className="flex items-center gap-1.5">
+          <Zap className="w-4 h-4" aria-hidden="true" />
+          Direct + alternate routes
+        </span>
+        <span className="hidden sm:block w-px h-4 bg-[var(--rw-border)]" aria-hidden="true" />
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          Live availability when supported
+        </span>
       </div>
     </section>
   );

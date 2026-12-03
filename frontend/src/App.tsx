@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ArrowRightLeft,
   Search,
@@ -9,27 +9,20 @@ import {
   ExternalLink,
   X,
   SlidersHorizontal,
-  Sun,
-  Moon,
   Zap,
   RotateCcw,
   Trash2,
   ChevronDown,
-  Menu,
-  Bot,
-  Clock as ClockIcon,
   Ticket,
   Radio,
   TrainFront,
   AlertTriangle
 } from 'lucide-react';
 import { StationInput } from './components/StationInput';
-import { TrainInput } from './components/TrainInput';
 import { HeroSection } from './components/HeroSection';
-import { IRCTC_QUOTAS } from './constants';
+import { IRCTC_QUOTAS, TRAVEL_CLASSES } from './constants';
 import { PnrStatusModal } from './components/PnrStatusModal';
 import { TrackTrainModal } from './components/TrackTrainModal';
-import type { TrainSearchResult } from './services/api';
 import { ItineraryCard } from './components/ItineraryCard';
 import { BootLoader } from './components/BootLoader';
 import { TrainScheduleModal } from './components/TrainScheduleModal';
@@ -39,12 +32,11 @@ import { FareBreakdownModal } from './components/FareBreakdownModal';
 import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
 import { SearchingRadarLoader } from './components/SearchingRadarLoader';
-import { LazyTrainScene } from './components/LazyTrainScene';
+import { SettingsMenu } from './components/SettingsMenu';
 import { SearchStatePanel } from './components/SearchStatePanel';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
-import { VacancyFinderView } from './components/VacancyFinderView';
 import { ToastProvider, useToast } from './components/Toast';
-import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
+import { useTheme } from './context/ThemeContext';
 import { searchRoutesREST, searchStations, SearchError } from './services/api';
 import type { ProviderStatus, SearchErrorKind } from './services/api';
 import type { RouteItinerary, StationItem } from './types';
@@ -123,32 +115,14 @@ function formatDDMMYYYYToISO(dateStr: string): string {
 
 const MainApp: React.FC = () => {
   const { showToast } = useToast();
-  const { toggleTheme, isDark, use12Hour, toggleTimeFormat, uiTheme, setUiTheme, accentColor, setAccentColor } = useTheme();
+  const { use12Hour } = useTheme();
 
   // Boot sequence state: Display the iconic train boot loader on page refresh/load
   const [isBooting, setIsBooting] = useState<boolean>(true);
 
-  // Menu bar dropdown state
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER'>('OPTIMIZER');
 
-  // Close menu on click outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false);
-      }
-    };
-    if (isMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isMenuOpen]);
 
   // Search parameters
   const [fromStation, setFromStation] = useState<StationItem | null>(null);
@@ -179,7 +153,6 @@ const MainApp: React.FC = () => {
   const [hubFilter, setHubFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'SCORE' | 'DURATION' | 'FARE' | 'DEPARTURE'>('SCORE');
   const [textFilter, setTextFilter] = useState('');
-  const [trainSearchValue, setTrainSearchValue] = useState<TrainSearchResult | null>(null);
   const [isPnrModalOpen, setIsPnrModalOpen] = useState(false);
   const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
 
@@ -308,7 +281,6 @@ const MainApp: React.FC = () => {
     setHubFilter('ALL');
     setSortBy('SCORE');
     setTextFilter('');
-    setTrainSearchValue(null);
     setShowAdvancedFilters(false);
     setSameStationOnly(false);
     setMinLayoverMinutes(0);
@@ -537,7 +509,8 @@ const MainApp: React.FC = () => {
         className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-zinc-950 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950`}
         style={{ backgroundColor: 'var(--surface-bg)' }}
       >
-        {/* Header */}
+        {/* Header (the hero carries its own navigation, so this shows once you search or open AI chat) */}
+        {(activeMode === 'AGENT' || hasSearched) && (
         <header
           className="relative border-b sticky top-0 z-40 no-print backdrop-blur-md"
           style={{ borderColor: 'var(--warm-border)', backgroundColor: 'color-mix(in srgb, var(--surface-bg) 88%, transparent)' }}
@@ -595,208 +568,16 @@ const MainApp: React.FC = () => {
                   </button>
                 )}
 
-                {/* Menu Bar with Search Mode, Theme, and How It Works */}
-                <div className="relative" ref={menuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsMenuOpen((prev) => !prev)}
-                    title="Menu & Settings"
-                    aria-label="Toggle menu"
-                    className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-900 dark:hover:border-zinc-100 text-zinc-800 dark:text-zinc-200 transition bg-white dark:bg-zinc-900 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs relative z-50"
-                  >
-                    {isMenuOpen ? <X className="w-4 h-4 text-zinc-700 dark:text-zinc-300" /> : <Menu className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />}
-                    <span className="hidden sm:inline text-xs font-semibold">Settings</span>
-                  </button>
-
-                  {/* Backdrop overlay on mobile */}
-                  {isMenuOpen && (
-                    <div
-                      className="fixed inset-0 bg-black/40 backdrop-blur-2xs z-40 sm:hidden"
-                      onClick={() => setIsMenuOpen(false)}
-                      aria-hidden="true"
-                    />
-                  )}
-
-                  {/* Dropdown Menu */}
-                  {isMenuOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] glass-card bg-white/98 dark:bg-zinc-900/98 backdrop-blur-md border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1.5 shadow-2xl z-50 animate-slide-up divide-y divide-zinc-100 dark:divide-zinc-800 ring-1 ring-black/5 dark:ring-white/10">
-                      {/* Search Experience Mode Switcher */}
-                      <div className="py-1 space-y-1">
-                        <div className="px-3 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-                          Search Mode
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMode('OPTIMIZER');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
-                            activeMode === 'OPTIMIZER'
-                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Zap className="w-4 h-4 text-amber-500" />
-                            <span>Direct Optimizer (Default)</span>
-                          </span>
-                          {activeMode === 'OPTIMIZER' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMode('AGENT');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
-                            activeMode === 'AGENT'
-                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Bot className="w-4 h-4 text-orange-500" />
-                            <span>IRCTC AGENT (AI Chat)</span>
-                          </span>
-                          {activeMode === 'AGENT' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMode('VACANCY');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
-                            activeMode === 'VACANCY'
-                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Search className="w-4 h-4 text-emerald-500" />
-                            <span>Seat-Hop Finder</span>
-                          </span>
-                          {activeMode === 'VACANCY' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                        </button>
-                      </div>
-
-                      <div className="py-1 space-y-0.5">
-                        {/* Theme Toggle Inside Menu Bar */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            toggleTheme();
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
-                            <span>Theme</span>
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
-                            {isDark ? 'Dark' : 'Light'}
-                          </span>
-                        </button>
-
-                        {/* 12hr / 24hr Time Format Toggle */}
-                        <button
-                          type="button"
-                          onClick={toggleTimeFormat}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <ClockIcon className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-                            <span>Time Format</span>
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
-                            {use12Hour ? '12-Hour (AM/PM)' : '24-Hour'}
-                          </span>
-                        </button>
-
-                        {/* Accent Colour Picker */}
-                        <div className="px-3 py-2">
-                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">Accent Colour</span>
-                          <div className="flex items-center gap-2">
-                            {ACCENT_PRESETS.map(p => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                title={p.label}
-                                onClick={() => setAccentColor(p.id)}
-                                className="w-5 h-5 rounded-full border-2 transition"
-                                style={{ backgroundColor: p.value, borderColor: accentColor === p.value ? '#18181b' : 'transparent' }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* UI Theme Presets */}
-                        <div className="px-3 py-2">
-                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">App Theme</span>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {UI_THEMES.map(t => (
-                              <button
-                                key={t.id}
-                                type="button"
-                                title={t.description}
-                                onClick={() => setUiTheme(t.id)}
-                                className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] font-mono transition ${
-                                  uiTheme === t.id ? 'border-zinc-900 dark:border-white bg-zinc-100 dark:bg-zinc-800' : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
-                                }`}
-                              >
-                                <span className="flex gap-0.5">
-                                  {t.preview.map((c, i) => (
-                                    <span key={i} className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: c }} />
-                                  ))}
-                                </span>
-                                {t.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* How To Know / How It Works Button Inside Menu Bar */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsHowItWorksOpen(true);
-                            setIsMenuOpen(false);
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Info className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-                            <span>How It Works</span>
-                          </span>
-                          <span className="text-[10px] text-zinc-400 font-mono font-medium">Guide</span>
-                        </button>
-                      </div>
-
-                      <div className="pt-1">
-                        {/* Official IRCTC Link */}
-                        <a
-                          href="https://www.irctc.co.in"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setIsMenuOpen(false)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-                        >
-                          <span className="flex items-center gap-2">
-                            <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                            <span>Official IRCTC</span>
-                          </span>
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <SettingsMenu
+                  activeMode={activeMode}
+                  onChangeMode={setActiveMode}
+                  onOpenHowItWorks={() => setIsHowItWorksOpen(true)}
+                />
               </div>
             </div>
           </div>
         </header>
+        )}
 
         {/* Main Body */}
         {activeMode === 'AGENT' ? (
@@ -826,10 +607,6 @@ const MainApp: React.FC = () => {
               }}
             />
           </main>
-        ) : activeMode === 'VACANCY' ? (
-          <main className="flex-1 w-full">
-            <VacancyFinderView />
-          </main>
         ) : (
           <>
           {!hasSearched && (
@@ -847,6 +624,25 @@ const MainApp: React.FC = () => {
               setTravelClass={setClassFilter}
               onSubmit={handleSearchSubmit}
               isSearching={isSearching}
+              recentSearches={recentSearches}
+              onPickRecent={(rec) => {
+                setFromStation(rec.from);
+                setToStation(rec.to);
+                setJourneyDate(rec.date);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onClearRecent={handleClearRecentSearches}
+              onOpenAgent={() => setActiveMode('AGENT')}
+              onOpenPnr={() => setIsPnrModalOpen(true)}
+              onOpenTrack={() => setIsTrackModalOpen(true)}
+              settingsMenu={
+                <SettingsMenu
+                  tone="light"
+                  activeMode={activeMode}
+                  onChangeMode={setActiveMode}
+                  onOpenHowItWorks={() => setIsHowItWorksOpen(true)}
+                />
+              }
             />
           )}
           <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
@@ -901,43 +697,33 @@ const MainApp: React.FC = () => {
                 </div>
               </div>
 
-              {/* Optional: Filter results by a specific train (number or name) */}
-              <div className="max-w-sm">
-                <TrainInput
-                  label="Looking for a specific train? (optional)"
-                  value={trainSearchValue}
-                  onChange={(t) => {
-                    setTrainSearchValue(t);
-                    setTextFilter(t ? t.train_number : '');
-                  }}
-                />
-              </div>
-
               {/* Date, Quota, Class, and Submit Row (Mobile 2-col compact grid) */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5 pt-1 sm:pt-2">
                 {/* Journey Date */}
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mb-1.5 sm:mb-2">
-                    Journey Date
+                  <label htmlFor="refine-date" className="field-label">
+                    Journey date
                   </label>
                   <input
+                    id="refine-date"
                     type="date"
                     value={journeyDate}
                     min={TODAY_ISO}
                     onChange={(e) => setJourneyDate(e.target.value)}
-                    className="w-full px-3.5 sm:px-4 py-3 sm:py-3.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm sm:text-base font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-white transition shadow-xs"
+                    className="field"
                   />
                 </div>
 
                 {/* Quota (All 8 IRCTC Quotas) */}
                 <div className="col-span-1">
-                  <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mb-1.5 sm:mb-2">
+                  <label htmlFor="refine-quota" className="field-label">
                     Quota
                   </label>
                   <select
+                    id="refine-quota"
                     value={quota}
                     onChange={(e) => setQuota(e.target.value)}
-                    className="w-full px-2.5 sm:px-4 py-3 sm:py-3.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-base font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-white transition shadow-xs"
+                    className="field"
                   >
                     {IRCTC_QUOTAS.map((q) => (
                       <option key={q.code} value={q.code}>
@@ -949,22 +735,18 @@ const MainApp: React.FC = () => {
 
                 {/* Preferred Class */}
                 <div className="col-span-1">
-                  <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mb-1.5 sm:mb-2">
+                  <label htmlFor="refine-class" className="field-label">
                     Class
                   </label>
                   <select
+                    id="refine-class"
                     value={classFilter}
                     onChange={(e) => setClassFilter(e.target.value)}
-                    className="w-full px-2.5 sm:px-4 py-3 sm:py-3.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-base font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-white transition shadow-xs"
+                    className="field"
                   >
-                    <option value="ALL">All Classes</option>
-                    <option value="3A">AC 3 Tier (3A)</option>
-                    <option value="2A">AC 2 Tier (2A)</option>
-                    <option value="1A">AC 1st Class (1A)</option>
-                    <option value="3E">AC 3 Economy (3E)</option>
-                    <option value="SL">Sleeper (SL)</option>
-                    <option value="CC">AC Chair Car (CC)</option>
-                    <option value="2S">Second Sitting (2S)</option>
+                    {TRAVEL_CLASSES.map((c) => (
+                      <option key={c.code} value={c.code}>{c.label}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -973,7 +755,7 @@ const MainApp: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSearching}
-                    className="flex-1 py-3 sm:py-3.5 px-4 sm:px-5 rounded-xl disabled:opacity-60 text-white text-sm sm:text-base font-semibold whitespace-nowrap flex items-center justify-center gap-2 transition shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer"
+                    className="flex-1 h-12 px-4 sm:px-5 rounded-xl disabled:opacity-60 text-white text-sm sm:text-base font-semibold whitespace-nowrap flex items-center justify-center gap-2 transition shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {isSearching ? (
@@ -994,7 +776,7 @@ const MainApp: React.FC = () => {
                       type="button"
                       onClick={handleResetSearch}
                       title="Clear search inputs and reset results"
-                      className="lg:hidden py-3 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-900 dark:hover:border-zinc-200 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition active:scale-95 flex items-center gap-1.5 font-mono text-xs font-bold shadow-xs cursor-pointer"
+                      className="lg:hidden h-12 px-3 sm:px-4 rounded-xl border border-[var(--warm-border)] hover:border-zinc-900 dark:hover:border-zinc-200 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition active:scale-95 flex items-center gap-1.5 font-mono text-xs font-bold shadow-xs cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
                       <span className="hidden md:inline">Reset</span>
@@ -1399,7 +1181,7 @@ const MainApp: React.FC = () => {
                   >
                     <option value="SCORE">Recommended (Best Match)</option>
                     <option value="DURATION">Shortest Travel Time</option>
-                    <option value="FARE">Lowest Combined Fare</option>
+                    <option value="FARE">Lowest fare</option>
                     <option value="DEPARTURE">Earliest Departure</option>
                   </select>
                 </div>
@@ -1503,12 +1285,6 @@ const MainApp: React.FC = () => {
             </div>
           )}
 
-          {/* Realistic 3D Interactive Moving Train Visualizer (before search or after reset) - Hidden on mobile screens */}
-          {!hasSearched && (
-            <div className="hidden md:block max-w-4xl mx-auto w-full space-y-4">
-              <LazyTrainScene isDark={isDark} />
-            </div>
-          )}
         </main>
         </>
       )}
@@ -1663,8 +1439,8 @@ const MainApp: React.FC = () => {
           </div>
         )}
 
-        {/* Footer (Rendered only on Direct Optimizer / Seat-Hop Finder modes, hidden in Agent Chat full screen) */}
-        {(activeMode === 'OPTIMIZER' || activeMode === 'VACANCY') && (
+        {/* Footer (Rendered only in route search mode, hidden in Agent Chat full screen) */}
+        {activeMode === 'OPTIMIZER' && (
           <footer className="border-t py-6 mt-12 text-center text-xs no-print" style={{ borderColor: 'var(--warm-border)', color: 'var(--muted)' }}>
             <div className="max-w-6xl mx-auto px-4 space-y-3">
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3">

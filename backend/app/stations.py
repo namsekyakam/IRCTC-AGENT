@@ -117,6 +117,9 @@ STATIONS_BY_CODE: Dict[str, Station] = {}
 _CODE_PREFIX_INDEX: Dict[str, List[Station]] = {}
 
 
+STATION_NAMES: Dict[str, str] = {}
+
+
 def _load_stations_data():
     global STATIONS_DATA, STATIONS_BY_CODE, _CODE_PREFIX_INDEX
     if STATIONS_DATA:
@@ -146,6 +149,10 @@ def _load_stations_data():
                 stn = Station(code, name, city, state, lat, lon, cluster_id, is_junc)
                 STATIONS_DATA.append(stn)
                 STATIONS_BY_CODE[code] = stn
+                # Keep the physical station's own name ("New Delhi"), not a
+                # city-wide search alias ("DELHI - All Stations") sharing its code.
+                if "ALL STATIONS" not in name.upper() or code not in STATION_NAMES:
+                    STATION_NAMES[code] = name
         except Exception as e:
             print(f"Error loading full stations: {e}")
 

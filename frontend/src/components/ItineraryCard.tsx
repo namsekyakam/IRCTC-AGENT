@@ -90,6 +90,65 @@ const CLASS_FULL_NAMES: Record<string, string> = {
   '2S': '2nd Sitting',
 };
 
+const CHIP =
+  'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 whitespace-nowrap';
+const CHIP_BUTTON = `${CHIP} hover:border-zinc-400 dark:hover:border-zinc-500 transition cursor-pointer`;
+
+/** A small side-view train running on a sleeper track, with the leg duration above it. */
+const RailTrack: React.FC<{ duration: string }> = ({ duration }) => (
+  <div className="relative flex flex-col items-center min-w-[96px]" aria-hidden="true">
+    <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">{duration}</span>
+    <div className="relative w-full h-6">
+      {/* rails + sleepers */}
+      <div
+        className="absolute inset-x-0 bottom-0.5 h-1.5 rounded-sm opacity-50"
+        style={{
+          background:
+            'linear-gradient(var(--accent), var(--accent)) top / 100% 1px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 9px)',
+        }}
+      />
+      <span className="absolute left-0 bottom-0 w-2.5 h-2.5 rounded-full border-2 bg-white dark:bg-zinc-900" style={{ borderColor: 'var(--accent)' }} />
+      <span className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+      {/* train */}
+      <svg viewBox="0 0 92 20" className="absolute left-1/2 -translate-x-1/2 bottom-1.5 h-5 w-[92px]">
+        <g fill="var(--accent)">
+          <rect x="0" y="4" width="26" height="12" rx="2" />
+          <rect x="29" y="4" width="26" height="12" rx="2" />
+          <path d="M58 4h24c5 0 9 5 10 12H58z" />
+        </g>
+        <g fill="#fff" opacity="0.9">
+          <rect x="3" y="7" width="5" height="4" rx="1" /><rect x="10.5" y="7" width="5" height="4" rx="1" /><rect x="18" y="7" width="5" height="4" rx="1" />
+          <rect x="32" y="7" width="5" height="4" rx="1" /><rect x="39.5" y="7" width="5" height="4" rx="1" /><rect x="47" y="7" width="5" height="4" rx="1" />
+          <rect x="61" y="7" width="6" height="4" rx="1" /><path d="M80 7h3c2 0 4 2 5 4h-8z" />
+        </g>
+        <rect x="0" y="12.5" width="92" height="1.2" fill="var(--signal)" />
+        <g fill="#20232B">
+          <circle cx="6" cy="17.5" r="2" /><circle cx="20" cy="17.5" r="2" /><circle cx="35" cy="17.5" r="2" /><circle cx="49" cy="17.5" r="2" /><circle cx="66" cy="17.5" r="2" /><circle cx="82" cy="17.5" r="2" />
+        </g>
+      </svg>
+    </div>
+  </div>
+);
+
+const StationLabel: React.FC<{ code: string; name?: string | null; caption: string; day?: string; align?: 'left' | 'right' }> = ({
+  code,
+  name,
+  caption,
+  day,
+  align = 'left',
+}) => (
+  <div className={`pt-2 min-w-0 ${align === 'right' ? 'text-right' : ''}`}>
+    {day && <span className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{day}</span>}
+    <span className="block text-[10px] uppercase tracking-wider text-zinc-400">{caption}</span>
+    <span className={`flex items-center gap-1.5 ${align === 'right' ? 'justify-end' : ''}`}>
+      {name && <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-100 truncate max-w-[160px] sm:max-w-[240px]">{name}</span>}
+      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300">
+        {code}
+      </span>
+    </span>
+  </div>
+);
+
 export const ItineraryCard: React.FC<ItineraryCardProps> = ({
   itinerary,
   fromName = '',
@@ -116,14 +175,6 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
 
   const fmt = (raw: string) => formatDisplayTime(raw, use12Hour);
 
-  const cheapestFare = (fares: Record<string, number>): number | null => {
-    const vals = Object.values(fares || {}).filter(v => v > 0);
-    return vals.length ? Math.min(...vals) : null;
-  };
-
-  const leg1Fare = cheapestFare(leg1.fares);
-  const leg2Fare = leg2 ? cheapestFare(leg2.fares) : null;
-
   const isDeparted = (dep_time_only?: string): boolean => {
     if (!dep_time_only || doj !== isoToday()) return false;
     const now = new Date();
@@ -138,7 +189,7 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
     const routeTitle = fromName && toName ? `${fromName} → ${toName} (${doj})` : `${itinerary.origin} → ${itinerary.destination}`;
     const text = `IRCTC AGENT — Route Option #${itinerary.rank} [${routeTitle}]:
 Leg 1: ${leg1.train_no} ${leg1.train_name} (${leg1.from} ${leg1.departure} → ${leg1.to} ${leg1.arrival})
-${leg2 ? `Transfer: ${itinerary.layover_str} layover at ${itinerary.hub} (${itinerary.transfer_type})${itinerary.inter_station_transfer ? ` [Inter-station: ${leg1.to} -> ${leg2.from}, ~${itinerary.hub_distance_km}km, ~${itinerary.recommended_cab_mins}m cab]` : ''}\nLeg 2: ${leg2.train_no} ${leg2.train_name} (${leg2.from} ${leg2.departure} → ${leg2.to} ${leg2.arrival})\n` : ''}Total Travel: ${itinerary.total_duration_str} | Combined Fare: ₹${itinerary.best_fare} (${itinerary.best_fare_class})
+${leg2 ? `Transfer: ${itinerary.layover_str} layover at ${itinerary.hub} (${itinerary.transfer_type})${itinerary.inter_station_transfer ? ` [Inter-station: ${leg1.to} -> ${leg2.from}, ~${itinerary.hub_distance_km}km, ~${itinerary.recommended_cab_mins}m cab]` : ''}\nLeg 2: ${leg2.train_no} ${leg2.train_name} (${leg2.from} ${leg2.departure} → ${leg2.to} ${leg2.arrival})\n` : ''}Total Travel: ${itinerary.total_duration_str}
 Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` (${itinerary.confirmation_probability}% probability)` : ''}`;
 
     navigator.clipboard.writeText(text);
@@ -155,117 +206,81 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
     return `https://www.irctc.co.in/nget/booking?trainNo=${trainNo}&date=${dmy}&from=${from}&to=${to}&class=${cls}&quota=GN`;
   };
 
-  const renderLeg = (leg: typeof leg1, fare: number | null, labelFrom: string, labelTo: string) => {
+  const renderLeg = (leg: typeof leg1, labelFrom: string, labelTo: string) => {
     const departed = isDeparted(leg.dep_time_only);
     return (
       <div className={`p-3.5 rounded-lg border ${statusTheme.headerBg} border-zinc-200/80 dark:border-zinc-800/80`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 pb-2 border-b border-zinc-200/50 dark:border-zinc-800/50">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono font-bold text-xs px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
-              {leg.train_no}
+        <div className="flex flex-wrap items-center gap-2 mb-3 pb-3 border-b border-zinc-200/60 dark:border-zinc-800/60">
+          <span className={CHIP}>{leg.train_no}</span>
+          <span className="text-sm sm:text-base font-semibold text-zinc-900 dark:text-white mr-1">
+            {leg.train_name}
+          </span>
+
+          {leg.category && <span className={CHIP}>{leg.category.badge}</span>}
+
+          {departed && (
+            <span className={`${CHIP} !bg-zinc-800 !text-white !border-zinc-800`}>
+              <TimerOff className="w-3 h-3" />
+              Departed
             </span>
-            <span className="text-sm font-semibold text-zinc-900 dark:text-white">
-              {leg.train_name}
-            </span>
+          )}
 
-            {leg.category && (
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-bold">
-                {leg.category.badge}
-              </span>
-            )}
+          {onOpenSchedule && (
+            <button
+              type="button"
+              onClick={() => onOpenSchedule(leg.train_no, leg.train_name, leg.from, leg.to, 'LIST')}
+              className={CHIP_BUTTON}
+            >
+              <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              Train schedule
+            </button>
+          )}
 
-            {departed && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 dark:bg-zinc-700 text-white font-bold">
-                <TimerOff className="w-3 h-3" />
-                DEPARTED
-              </span>
-            )}
+          {onOpenSchedule && (
+            <button
+              type="button"
+              onClick={() => onOpenSchedule(leg.train_no, leg.train_name, leg.from, leg.to, 'LIVE')}
+              className={CHIP_BUTTON}
+            >
+              <Radio className="w-3.5 h-3.5 live-blink" aria-hidden="true" />
+              Track this train
+            </button>
+          )}
 
-            {onOpenSchedule && (
-              <button
-                type="button"
-                onClick={() => onOpenSchedule(leg.train_no, leg.train_name, leg.from, leg.to, 'LIST')}
-                className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold hover:underline underline-offset-2 transition"
-                style={{ color: 'var(--accent)' }}
-              >
-                <MapPin className="w-3 h-3" />
-                Train Schedule
-              </button>
-            )}
+          {onOpenCoachLayout && (
+            <button
+              type="button"
+              onClick={() => onOpenCoachLayout(leg.train_no, leg.train_name)}
+              className={CHIP_BUTTON}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              Seats
+            </button>
+          )}
 
-            {onOpenSchedule && (
-              <button
-                type="button"
-                onClick={() => onOpenSchedule(leg.train_no, leg.train_name, leg.from, leg.to, 'LIVE')}
-                className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold hover:underline underline-offset-2 transition"
-                style={{ color: 'var(--accent)' }}
-              >
-                <Radio className="w-3 h-3" />
-                Track this Train
-                <span className="text-[8px] font-black bg-orange-500 text-white px-1 py-0.5 rounded-sm leading-none">NEW</span>
-              </button>
-            )}
-
-            {onOpenCoachLayout && (
-              <button
-                type="button"
-                onClick={() => onOpenCoachLayout(leg.train_no, leg.train_name)}
-                className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white underline underline-offset-2 transition"
-              >
-                <LayoutGrid className="w-3 h-3" />
-                Seats
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-              Duration: <strong className="text-zinc-800 dark:text-zinc-200">{leg.duration}</strong>
-            </span>
-            {fare !== null && (
-              <span className="text-xs font-mono font-bold" style={{ color: 'var(--accent)' }}>
-                From ₹{fare}
-              </span>
-            )}
-          </div>
+          <span className={CHIP}>
+            <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+            {leg.duration}
+          </span>
         </div>
 
-        {/* Departure -> Arrival Timeline */}
-        <div className="flex items-stretch gap-3 mb-3">
-          <div className="text-left">
-            <span className="text-lg font-black text-zinc-900 dark:text-white block leading-tight">
-              {fmt(leg.dep_time_only || leg.departure.split(' ').pop() || '')}
-            </span>
-            {leg.day_of_journey && (
-              <span className="text-[11px] font-mono font-bold text-zinc-500 dark:text-zinc-400 block">{leg.day_of_journey}</span>
-            )}
-            <span className="text-[10px] font-mono uppercase text-zinc-400">{labelFrom}</span>
-            <span className="font-mono font-bold text-zinc-700 dark:text-zinc-300 text-xs block">{leg.from}</span>
-          </div>
+        {/* Departure -> Arrival: times sit on the same baseline as the track */}
+        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 sm:gap-x-5">
+          <span className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white leading-none">
+            {fmt(leg.dep_time_only || leg.departure.split(' ').pop() || '')}
+          </span>
+          <RailTrack duration={leg.duration} />
+          <span className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white leading-none text-right">
+            {fmt(leg.arr_time_only || leg.arrival.split(' ').pop() || '')}
+          </span>
 
-          <div className="flex-1 flex flex-col items-center justify-center min-w-[70px] px-1">
-            <span className="text-[10px] font-mono font-bold text-zinc-500 dark:text-zinc-400 mb-1">{leg.duration}</span>
-            <div className="w-full flex items-center">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: 'var(--accent)' }} />
-              <span className="flex-1 h-0.5" style={{ backgroundColor: 'var(--accent)', opacity: 0.6 }} />
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: 'var(--accent)' }} />
-            </div>
-          </div>
-
-          <div className="text-right">
-            <span className="text-lg font-black text-zinc-900 dark:text-white block leading-tight">
-              {fmt(leg.arr_time_only || leg.arrival.split(' ').pop() || '')}
-            </span>
-            {leg.day_of_journey && (
-              <span className="text-[11px] font-mono font-bold text-zinc-500 dark:text-zinc-400 block">&nbsp;</span>
-            )}
-            <span className="text-[10px] font-mono uppercase text-zinc-400">{labelTo}</span>
-            <span className="font-mono font-bold text-zinc-700 dark:text-zinc-300 text-xs block">{leg.to}</span>
-          </div>
+          <StationLabel code={leg.from} name={leg.from_name} caption={labelFrom} day={leg.day_of_journey} />
+          <span />
+          <StationLabel code={leg.to} name={leg.to_name} caption={labelTo} align="right" day={leg.day_of_journey ? '\u00a0' : undefined} />
         </div>
 
         {/* Available Classes — IRCTC-style class cards */}
-        <div>
+        <div className="mt-4">
           <span className="text-[10px] font-mono uppercase text-zinc-400 block mb-1.5">Available Classes</span>
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {Object.entries(leg.seats).map(([cls, status]) => {
@@ -295,9 +310,18 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
                     {status}
                   </span>
                   <div className="flex items-center justify-between pt-1 mt-auto border-t border-zinc-100 dark:border-zinc-800">
-                    <span className="text-sm font-black text-zinc-900 dark:text-white">
-                      {fare ? `₹${fare}` : '--'}
-                    </span>
+                    {fare && onOpenFareBreakdown ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFareBreakdown(fare, cls, leg.train_no, leg.train_name)}
+                        className="text-sm font-black text-zinc-900 dark:text-white underline decoration-dotted underline-offset-4"
+                        title="See how this fare is made up"
+                      >
+                        ₹{fare}
+                      </button>
+                    ) : (
+                      <span className="text-sm font-black text-zinc-900 dark:text-white">{fare ? `₹${fare}` : '--'}</span>
+                    )}
                     <a
                       href={classLink}
                       target="_blank"
@@ -343,7 +367,11 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
               </span>
             )}
           </div>
-          <StationArrow from={itinerary.origin} to={itinerary.destination} size="md" />
+          <StationArrow
+            from={itinerary.origin_name ? `${itinerary.origin_name} (${itinerary.origin})` : itinerary.origin}
+            to={itinerary.destination_name ? `${itinerary.destination_name} (${itinerary.destination})` : itinerary.destination}
+            size="md"
+          />
         </div>
 
         {/* Total Duration & Fare */}
@@ -356,35 +384,8 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
             </span>
           </div>
 
-          <div
-            className="pl-3 sm:pl-4 text-right rounded-lg px-3 py-1.5"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}
-          >
-            <span className="text-[10px] font-mono uppercase text-zinc-500 dark:text-zinc-400 block">
-              Total Fare (This Combo)
-            </span>
-            <span className="text-lg font-mono font-black" style={{ color: 'var(--accent)' }}>
-              {itinerary.best_fare > 0 ? `₹${itinerary.best_fare}` : '--'}
-            </span>
-          </div>
         </div>
       </div>
-
-      {/* Accurate Fare Breakdown: Leg 1 + Leg 2 = Total */}
-      {leg2 && leg1Fare !== null && leg2Fare !== null && (
-        <div className="flex items-center justify-center gap-2 text-xs font-mono text-zinc-500 dark:text-zinc-400 pt-2">
-          <span>Leg 1: <strong className="text-zinc-800 dark:text-zinc-200">₹{leg1Fare}</strong></span>
-          <span>+</span>
-          <span>Leg 2: <strong className="text-zinc-800 dark:text-zinc-200">₹{leg2Fare}</strong></span>
-          <span>=</span>
-          <span>
-            Total:{' '}
-            <strong className="font-bold" style={{ color: 'var(--accent)' }}>
-              ₹{leg1Fare + leg2Fare}
-            </strong>
-          </span>
-        </div>
-      )}
 
       {/* Lifehack Tip Alert Box */}
       {itinerary.lifehack_tip && (
@@ -396,7 +397,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
 
       {/* Journey Legs */}
       <div className="py-4 space-y-3">
-        {renderLeg(leg1, leg1Fare, 'Departure', 'Arrival')}
+        {renderLeg(leg1, 'Departure', 'Arrival')}
 
         {/* Transfer Callout */}
         {leg2 && !isSplit && (
@@ -439,32 +440,11 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
         )}
 
         {/* Leg 2 */}
-        {leg2 && renderLeg(leg2, leg2Fare, isSplit ? 'Intermediate' : 'Departing Hub', 'Final Destination')}
+        {leg2 && renderLeg(leg2, isSplit ? 'Intermediate' : 'Departing hub', 'Final destination')}
       </div>
 
       {/* Footer: Class fares breakdown & CTAs */}
       <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <span className="text-[10px] font-mono uppercase text-zinc-400 mr-1 font-bold shrink-0">
-            Fares:
-          </span>
-          {itinerary.fares_by_class && Object.keys(itinerary.fares_by_class).length > 0 ? (
-            Object.entries(itinerary.fares_by_class).map(([cls, fare]) => (
-              <button
-                key={cls}
-                type="button"
-                onClick={() => onOpenFareBreakdown && onOpenFareBreakdown(fare, cls, leg1.train_no, leg1.train_name)}
-                className="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 transition cursor-pointer"
-                title="Click to view tariff breakdown"
-              >
-                {cls}: ₹{fare}
-              </button>
-            ))
-          ) : (
-            <span className="text-xs font-mono text-zinc-400 shrink-0">Calculated upon booking</span>
-          )}
-        </div>
-
         <div className="flex items-center gap-2">
           {onOpenWatchdog && (
             <button

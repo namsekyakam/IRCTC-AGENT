@@ -111,3 +111,10 @@ def test_multi_date_ok(api):
     for item in r.json()["dates"]:
         assert item["data_available"] is True
         assert item["confirmed_trains"] == 1
+
+
+def test_legs_carry_full_station_names(api):
+    body = _search(api("ok"), "2030-01-14").json()
+    leg = body["routes"][0]["legs"][0]
+    assert leg["from"] == "NDLS" and leg["from_name"] == "New Delhi"
+    assert leg["to_name"]

@@ -58,7 +58,7 @@ class CleanItinerary:
     inter_station_transfer: bool = False
     hub_distance_km: float = 0.0
     recommended_cab_mins: int = 0
-    confirmation_probability: int = 95
+    confirmation_probability: Optional[int] = None  # Only set from a real source; never fabricated
     booking_origin: Optional[str] = None
     boarding_station: Optional[str] = None
     split_station: Optional[str] = None

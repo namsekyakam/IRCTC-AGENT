@@ -39,7 +39,7 @@ export const ExportShareModal: React.FC<ExportShareModalProps> = ({
     msg += `📅 *Date of Journey:* ${doj}\n`;
     msg += `⏱️ *Total Travel Time:* ${itinerary.total_duration_str}\n`;
     msg += `💰 *Best Fare:* ₹${itinerary.best_fare} (${itinerary.best_fare_class})\n`;
-    msg += `🛡️ *Status:* ${itinerary.booking_confidence} (${itinerary.confirmation_probability || 95}% probability)\n\n`;
+    msg += `🛡️ *Status:* ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` (${itinerary.confirmation_probability}% probability)` : ''}\n\n`;
 
     if (isDirect) {
       msg += `🚂 *Direct Train:* ${leg1.train_no} - ${leg1.train_name}\n`;
@@ -67,7 +67,7 @@ export const ExportShareModal: React.FC<ExportShareModalProps> = ({
       msg += `\n🎫 *Direct Booking Link:*\n${itinerary.irctc_link}\n`;
     }
 
-    msg += `\n_Generated via IRCTC AGENT (https://irctcagent.techycsr.dev)_`;
+    msg += `\n_Generated via IRCTC AGENT_`;
     return msg;
   };
 

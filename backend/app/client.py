@@ -130,15 +130,18 @@ class AsyncTrainClient:
 
                 upper_status = raw_status.upper().strip()
 
-                if "AVAILABLE" in upper_status or "CURR_AVBL" in upper_status:
-                    if not upper_status.startswith("NOT"):
-                        is_avail = True
-                elif "RAC" in upper_status:
-                    is_rac = True
+                # Check waitlist/RAC/regret quota codes FIRST: some upstream statuses
+                # (e.g. "PQWL 6/AVAILABLE") loosely contain the word AVAILABLE while the
+                # berth is actually still waitlisted, so a naive substring match on
+                # "AVAILABLE" alone would misreport a waitlisted seat as confirmed.
+                if re.search(r"(GN|PQ|RL|CK|TQ|RS|DQ)?WL\s*-?\d", upper_status):
+                    is_wl = True
                 elif "REGRET" in upper_status or "NOT AVAILABLE" in upper_status:
                     is_regret = True
-                elif "WL" in upper_status:
-                    is_wl = True
+                elif "RAC" in upper_status:
+                    is_rac = True
+                elif re.match(r"^AVAILABLE[-\s]?\d*$", upper_status) or upper_status.startswith("CURR_AVBL"):
+                    is_avail = True
 
                 class_availability[cls_code] = {
                     "raw_status": raw_status,

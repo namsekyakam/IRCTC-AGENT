@@ -12,6 +12,9 @@ import type {
   AgentProviderOption,
   ChatMessage,
   AgentStep,
+  VacancyFinderResponse,
+  LiveTrainStatusResponse,
+  PnrStatusResponse,
 } from '../types';
 
 /**
@@ -36,6 +39,18 @@ export async function searchStations(query: string): Promise<StationItem[]> {
   if (!query || query.trim().length < 1) return [];
   const res = await fetch(`${getApiBaseUrl()}/api/stations/search?q=${encodeURIComponent(query.trim())}`);
   if (!res.ok) throw new Error('Failed to fetch stations');
+  return res.json();
+}
+
+export interface TrainSearchResult {
+  train_number: string;
+  train_name: string;
+}
+
+export async function searchTrains(query: string): Promise<TrainSearchResult[]> {
+  if (!query || query.trim().length < 2) return [];
+  const res = await fetch(`${getApiBaseUrl()}/api/trains/search?q=${encodeURIComponent(query.trim())}`);
+  if (!res.ok) return [];
   return res.json();
 }
 
@@ -93,6 +108,27 @@ export async function getTrainSchedule(trainNo: string, date?: string): Promise<
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Schedule lookup failed' }));
     throw new Error(err.error || 'Failed to fetch schedule');
+  }
+  return res.json();
+}
+
+export async function getLiveTrainStatus(trainNo: string, date?: string): Promise<LiveTrainStatusResponse> {
+  const params = new URLSearchParams();
+  if (date) params.set('date', date);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`${getApiBaseUrl()}/api/trains/${encodeURIComponent(trainNo)}/live-status${qs}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Live status lookup failed' }));
+    throw new Error(err.error || 'Failed to fetch live status');
+  }
+  return res.json();
+}
+
+export async function getPnrStatus(pnr: string): Promise<PnrStatusResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/pnr/${encodeURIComponent(pnr)}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'PNR lookup failed' }));
+    throw new Error(err.error || 'Failed to fetch PNR status');
   }
   return res.json();
 }
@@ -160,6 +196,21 @@ export async function getChartingStatus(depTime: string, date: string): Promise<
   const res = await fetch(`${getApiBaseUrl()}/api/charting/status?${params.toString()}`);
   if (!res.ok) {
     throw new Error('Failed to fetch charting status');
+  }
+  return res.json();
+}
+
+export async function getVacancyFinder(
+  trainNo: string,
+  from: string,
+  to: string,
+  date: string,
+  quota: string = 'GN'
+): Promise<VacancyFinderResponse> {
+  const params = new URLSearchParams({ train_no: trainNo, from, to, date, quota });
+  const res = await fetch(`${getApiBaseUrl()}/api/vacancy-finder?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error('Failed to fetch vacancy finder results');
   }
   return res.json();
 }

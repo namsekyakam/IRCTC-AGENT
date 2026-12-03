@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, Search, Clock, UtensilsCrossed, Star } from 'lucide-react';
+import { X, Search, Clock, UtensilsCrossed, Star, Map as MapIcon, Radio, List } from 'lucide-react';
 import { getTrainSchedule } from '../services/api';
 import type { TrainScheduleResponse } from '../types';
+import { StationMapView } from './StationMapView';
+import { LiveStatusView } from './LiveStatusView';
 
 interface TrainScheduleModalProps {
   trainNo: string;
   trainName: string;
   boardingCode?: string;
   alightingCode?: string;
+  initialView?: 'LIST' | 'MAP' | 'LIVE';
   onClose: () => void;
 }
 
@@ -16,12 +19,14 @@ export const TrainScheduleModal: React.FC<TrainScheduleModalProps> = ({
   trainName,
   boardingCode,
   alightingCode,
+  initialView = 'LIST',
   onClose,
 }) => {
   const [schedule, setSchedule] = useState<TrainScheduleResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
+  const [activeView, setActiveView] = useState<'LIST' | 'MAP' | 'LIVE'>(initialView);
 
   useEffect(() => {
     let isMounted = true;
@@ -102,23 +107,59 @@ export const TrainScheduleModal: React.FC<TrainScheduleModalProps> = ({
           </button>
         </div>
 
-        {/* Filter Input */}
-        <div className="px-5 py-2.5 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search station stops or codes..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-100"
-            />
-          </div>
+        {/* View Tabs */}
+        <div className="px-5 pt-2.5 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center gap-1.5">
+          {([
+            { id: 'LIST' as const, label: 'Schedule', icon: <List className="w-3.5 h-3.5" /> },
+            { id: 'LIVE' as const, label: 'Live Status', icon: <Radio className="w-3.5 h-3.5" /> },
+            { id: 'MAP' as const, label: 'Route Map', icon: <MapIcon className="w-3.5 h-3.5" /> },
+          ]).map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveView(tab.id)}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-mono font-bold border-b-2 transition ${
+                activeView === tab.id
+                  ? 'border-current text-zinc-950 dark:text-white'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
+              }`}
+              style={activeView === tab.id ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {/* Stops List */}
+        {/* Filter Input (Schedule view only) */}
+        {activeView === 'LIST' && (
+          <div className="px-5 py-2.5 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search station stops or codes..."
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-100"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Content */}
         <div className="flex-1 overflow-y-auto p-5">
-          {isLoading ? (
+          {activeView === 'LIVE' ? (
+            <LiveStatusView trainNo={trainNo} />
+          ) : activeView === 'MAP' ? (
+            isLoading ? (
+              <div className="py-12 flex flex-col items-center justify-center space-y-3">
+                <div className="w-6 h-6 border-2 border-zinc-950 dark:border-white border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : (
+              <StationMapView stops={schedule?.stops || []} boardingCode={boardingCode} alightingCode={alightingCode} />
+            )
+          ) : isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">
               <div className="w-6 h-6 border-2 border-zinc-950 dark:border-white border-t-transparent rounded-full animate-spin" />
               <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Loading route schedule and platform data...</p>

@@ -10,7 +10,7 @@ import logging
 import os
 import sys
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Any, Dict, Optional
 
 _current_dir = os.path.dirname(os.path.abspath(__file__))
 _backend_dir = os.path.dirname(_current_dir)
@@ -260,7 +260,16 @@ async def get_train_schedule(train_no: str, date: Optional[str] = Query(None)):
 
     try:
         ct = _get_ct_instance()
-        raw = await ct.train_schedule(int(clean_no), use_date)
+        # Bypass the library's own train_schedule() validation: it checks against a
+        # static hardcoded train-number list that is missing newer trains (e.g. some
+        # Vande Bharat numbers), incorrectly rejecting real, currently-running trains.
+        schedule_params = {
+            "trainNo": clean_no,
+            "date": use_date,
+            "locale": "en",
+            "session": ct._generate_random_hex_string(),
+        }
+        raw = await ct._fetch("api/trains/schedulewithintermediatestn", params=schedule_params, notSecured=True)
         if not raw or not isinstance(raw, dict):
             return JSONResponse(status_code=404, content={"error": "Schedule not found"})
 
@@ -275,7 +284,9 @@ async def get_train_schedule(train_no: str, date: Optional[str] = Query(None)):
                 "halt": s.get("HaltMinutes") or "",
                 "platform": s.get("ExpectedPlatformNo") or "",
                 "distance_km": s.get("Distance") or "0",
-                "day": s.get("Day") or 1
+                "day": s.get("Day") or 1,
+                "lat": s.get("Latitude"),
+                "lon": s.get("Longitude"),
             })
 
         result = {
@@ -294,6 +305,59 @@ async def get_train_schedule(train_no: str, date: Optional[str] = Query(None)):
         return result
     except Exception as e:
         logger.exception("Schedule lookup error")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/api/trains/{train_no}/live-status")
+async def get_live_train_status(train_no: str, date: Optional[str] = Query(None)):
+    """Fetch real-time running status: current station, delay, departed/terminated state."""
+    clean_no = "".join(filter(str.isdigit, train_no))
+    if not clean_no:
+        return JSONResponse(status_code=400, content={"error": "Invalid train number"})
+
+    use_date = normalize_date_ddmmyyyy(date) if date else datetime.now().strftime("%d-%m-%Y")
+
+    try:
+        ct = _get_ct_instance()
+        # Bypass the library's own validation for the same reason as the schedule lookup above.
+        params = {
+            "trainno": clean_no,
+            "doj": use_date,
+            "locale": "en",
+            "session": ct._generate_random_hex_string(),
+        }
+        raw = await ct._fetch("api/trains/livestatusall", params=params, notSecured=True)
+        if not raw or not isinstance(raw, dict):
+            return JSONResponse(status_code=404, content={"error": "Live status not found"})
+
+        stations = raw.get("stations") or []
+        stops = [
+            {
+                "code": s.get("stnCode"),
+                "name": s.get("stnCodeName"),
+                "scheduled_arrival": s.get("schArrTime") or "",
+                "scheduled_departure": s.get("schDepTime") or "",
+                "actual_arrival": s.get("actArr") or "",
+                "actual_departure": s.get("actDep") or "",
+                "delay_minutes": max(s.get("delayArr") or 0, s.get("delayDep") or 0),
+                "platform": s.get("ExpectedPlatformNo") or "",
+                "has_arrived": bool(s.get("arr")),
+                "has_departed": bool(s.get("dep")),
+            }
+            for s in stations
+        ]
+
+        return {
+            "train_no": clean_no,
+            "departed": bool(raw.get("departed")),
+            "terminated": bool(raw.get("terminated")),
+            "current_station_code": raw.get("curStn"),
+            "current_station_name": raw.get("curStnName"),
+            "last_updated": raw.get("lastUpdated"),
+            "stops": stops,
+        }
+    except Exception as e:
+        logger.exception("Live status lookup error")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
@@ -392,6 +456,99 @@ async def get_charting_status(
     """Calculates 1st & 2nd chart preparation timeline and current booking vacancy window."""
     norm_date = normalize_date_ddmmyyyy(date)
     return calculate_charting_status(dep_time, norm_date)
+
+
+_TRAIN_SEARCH_CACHE: Dict[str, Any] = {}
+
+
+@app.get("/api/trains/search")
+async def search_trains_by_name_or_number(q: str = Query("", description="Train number or name query")):
+    """Autocomplete search for a train by number or name."""
+    query = q.strip()
+    if len(query) < 2:
+        return []
+    cache_key = query.lower()
+    if cache_key in _TRAIN_SEARCH_CACHE:
+        return _TRAIN_SEARCH_CACHE[cache_key]
+    try:
+        ct = _get_ct_instance()
+        raw = await ct.train_search(query)
+        results = [
+            {"train_number": str(item.get("Key", "")).strip(), "train_name": str(item.get("Value", "")).strip()}
+            for item in (raw or [])
+            if item.get("Key")
+        ][:10]
+        _TRAIN_SEARCH_CACHE[cache_key] = results
+        return results
+    except Exception as e:
+        logger.warning(f"Train search failed for '{query}': {e}")
+        return []
+
+
+@app.get("/api/pnr/{pnr}")
+async def get_pnr_status(pnr: str):
+    """Looks up PNR status: train, journey, boarding point, chart status, and passenger status."""
+    clean_pnr = "".join(filter(str.isdigit, pnr))
+    if len(clean_pnr) != 10:
+        return JSONResponse(status_code=400, content={"error": "PNR must be a 10-digit number"})
+
+    try:
+        ct = _get_ct_instance()
+        raw = await ct.pnr_info(int(clean_pnr))
+        if not raw or raw.get("Error"):
+            return JSONResponse(status_code=404, content={"error": raw.get("Error") or "PNR not found"})
+
+        return {
+            "pnr": clean_pnr,
+            "train_no": raw.get("TrainNo"),
+            "train_name": raw.get("TrainName"),
+            "doj": raw.get("Doj"),
+            "from_station": raw.get("From"),
+            "to_station": raw.get("To"),
+            "boarding_point": raw.get("BoardingPoint") or raw.get("BoardingStationName"),
+            "travel_class": raw.get("Class"),
+            "chart_prepared": bool(raw.get("ChartPrepared")),
+            "passenger_count": raw.get("PassengerCount"),
+            "passenger_status": raw.get("PassengerStatus"),
+            "departure_time": raw.get("DepartureTime"),
+            "arrival_time": raw.get("ArrivalTime"),
+            "platform": raw.get("ExpectedPlatformNo"),
+            "booking_fare": raw.get("BookingFare"),
+            "ticket_fare": raw.get("TicketFare"),
+        }
+    except Exception as e:
+        logger.exception("PNR lookup error")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/api/vacancy-finder")
+async def vacancy_finder(
+    train_no: str = Query(..., description="Train number e.g. 12951"),
+    from_stn: str = Query(..., alias="from", description="Boarding station code"),
+    to_stn: str = Query(..., alias="to", description="Destination station code"),
+    date: str = Query(..., description="Journey date"),
+    quota: str = Query("GN", description="Quota code: GN, TQ, etc.")
+):
+    """
+    Finds live seat availability for a specific train plus same-train split
+    seat-hopping suggestions through corridor hub stations.
+    """
+    src = from_stn.upper().strip()
+    dst = to_stn.upper().strip()
+    if src == dst:
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination stations cannot be the same."})
+
+    norm_date = normalize_date_ddmmyyyy(date)
+    try:
+        result = await engine.find_vacancy_and_hops(train_no, src, dst, norm_date, quota)
+        if result.get("found") and result.get("departure_time"):
+            result["charting_status"] = calculate_charting_status(result["departure_time"], norm_date)
+        else:
+            result["charting_status"] = None
+        return result
+    except Exception as e:
+        logger.exception("Vacancy finder error")
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 
 @app.post("/api/watchdog/subscribe")

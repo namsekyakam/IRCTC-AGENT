@@ -564,6 +564,85 @@ class PublicSearchEngine:
 
         return lifehacks
 
+    async def find_vacancy_and_hops(
+        self,
+        train_no: str,
+        origin_code: str,
+        dest_code: str,
+        doj: str,
+        quota: str = "GN"
+    ) -> Dict[str, Any]:
+        """
+        Finds live seat availability for a specific train between two stations,
+        plus any same-train split seat-hopping suggestions through corridor hubs.
+        """
+        doj = normalize_date_ddmmyyyy(doj)
+        clean_no = "".join(filter(str.isdigit, str(train_no))) or str(train_no)
+
+        trains = await self.client.fetch_trains(origin_code, dest_code, doj, quota)
+        matched = next((t for t in trains if t["train_number"] == clean_no), None)
+
+        corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=4)
+        hops: List[Dict[str, Any]] = []
+
+        for hub in corridor_hubs:
+            if hub.station_code in (origin_code, dest_code):
+                continue
+            r1, r2 = await asyncio.gather(
+                self.client.fetch_trains(origin_code, hub.station_code, doj, quota),
+                self.client.fetch_trains(hub.station_code, dest_code, doj, quota),
+                return_exceptions=True
+            )
+            if isinstance(r1, Exception) or isinstance(r2, Exception) or not r1 or not r2:
+                continue
+            m1 = next((t for t in r1 if t["train_number"] == clean_no), None)
+            m2 = next((t for t in r2 if t["train_number"] == clean_no), None)
+            if not (m1 and m2):
+                continue
+
+            common_classes = set(m1["availability"].keys()).intersection(set(m2["availability"].keys()))
+            viable_cls = None
+            for c in ["3A", "2A", "SL", "3E", "1A", "CC"]:
+                if c in common_classes:
+                    a1 = m1["availability"][c]
+                    a2 = m2["availability"][c]
+                    if (a1.get("is_available") or a1.get("is_rac")) and (a2.get("is_available") or a2.get("is_rac")):
+                        viable_cls = c
+                        break
+            if not viable_cls:
+                continue
+
+            hops.append({
+                "hub_code": hub.station_code,
+                "hub_name": hub.station_name,
+                "class": viable_cls,
+                "leg1": {
+                    "from": m1["from_station"],
+                    "to": m1["to_station"],
+                    "status": m1["availability"][viable_cls]["raw_status"],
+                },
+                "leg2": {
+                    "from": m2["from_station"],
+                    "to": m2["to_station"],
+                    "status": m2["availability"][viable_cls]["raw_status"],
+                },
+            })
+
+        return {
+            "train_number": clean_no,
+            "train_name": matched["train_name"] if matched else None,
+            "found": matched is not None,
+            "from_station": origin_code,
+            "to_station": dest_code,
+            "date": doj,
+            "departure_time": matched["departure_time"] if matched else None,
+            "arrival_time": matched["arrival_time"] if matched else None,
+            "duration": matched["duration"] if matched else None,
+            "availability": matched["availability"] if matched else {},
+            "fares_by_class": matched["fares_by_class"] if matched else {},
+            "seat_hops": hops[:3],
+        }
+
     async def search_all(
         self,
         origin_code: str,

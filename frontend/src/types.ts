@@ -78,6 +78,50 @@ export interface TrainStopItem {
   platform: string;
   distance_km: string;
   day: number;
+  lat?: number | null;
+  lon?: number | null;
+}
+
+export interface LiveStatusStop {
+  code: string;
+  name: string;
+  scheduled_arrival: string;
+  scheduled_departure: string;
+  actual_arrival: string;
+  actual_departure: string;
+  delay_minutes: number;
+  platform: string;
+  has_arrived: boolean;
+  has_departed: boolean;
+}
+
+export interface PnrStatusResponse {
+  pnr: string;
+  train_no: string | null;
+  train_name: string | null;
+  doj: string | null;
+  from_station: string | null;
+  to_station: string | null;
+  boarding_point: string | null;
+  travel_class: string | null;
+  chart_prepared: boolean;
+  passenger_count: number | null;
+  passenger_status: string | null;
+  departure_time: string | null;
+  arrival_time: string | null;
+  platform: string | null;
+  booking_fare: number | null;
+  ticket_fare: number | null;
+}
+
+export interface LiveTrainStatusResponse {
+  train_no: string;
+  departed: boolean;
+  terminated: boolean;
+  current_station_code: string | null;
+  current_station_name: string | null;
+  last_updated: string | null;
+  stops: LiveStatusStop[];
 }
 
 export interface TrainScheduleResponse {
@@ -225,4 +269,28 @@ export interface AgentProviderOption {
   requiresKey: boolean;
   endpointDefault?: string;
   models?: string[];
+}
+
+export interface SeatHopSuggestion {
+  hub_code: string;
+  hub_name: string;
+  class: string;
+  leg1: { from: string; to: string; status: string };
+  leg2: { from: string; to: string; status: string };
+}
+
+export interface VacancyFinderResponse {
+  train_number: string;
+  train_name: string | null;
+  found: boolean;
+  from_station: string;
+  to_station: string;
+  date: string;
+  departure_time: string | null;
+  arrival_time: string | null;
+  duration: string | null;
+  availability: Record<string, { raw_status: string; is_available: boolean; is_rac: boolean; is_waitlist: boolean; is_regret: boolean }>;
+  fares_by_class: Record<string, number>;
+  seat_hops: SeatHopSuggestion[];
+  charting_status: ChartingStatusResponse | null;
 }

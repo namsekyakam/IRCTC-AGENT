@@ -14,10 +14,14 @@ except ImportError:
 class ItineraryScorer:
 
     @staticmethod
-    def evaluate_leg(leg: NormalizedLeg, preferred_class: str = None) -> Tuple[float, str, str]:
+    def evaluate_leg(leg: NormalizedLeg, preferred_class: str = None) -> Tuple[float, str, str, str]:
+        """Returns (score, best_class, description, status_tag).
+        status_tag is one of CONFIRMED / RAC / WAITLIST / REGRET / NONE, derived
+        directly from the live availability flags (not inferred from score bands)."""
         best_score = -100.0
         best_cls = "None"
         best_desc = "No Seats"
+        best_tag = "NONE"
 
         class_order = ["3A", "2A", "SL", "3E", "1A", "CC", "2S"]
         if preferred_class and preferred_class in leg.availability:
@@ -31,16 +35,20 @@ class ItineraryScorer:
             cinfo = leg.availability[cls]
             raw = cinfo.get("raw_status", "")
             pred = cinfo.get("prediction", "")
-            fare_str = f" (\u20b9{leg.fares_by_class.get(cls, '')})" if cls in leg.fares_by_class else ""
+            fare_str = f" (₹{leg.fares_by_class.get(cls, '')})" if cls in leg.fares_by_class else ""
 
             cls_score = 0.0
+            tag = "NONE"
             if cinfo.get("is_available"):
                 cls_score = 300.0  # Confirmed Seat
+                tag = "CONFIRMED"
                 desc = f"{cls} Confirmed [{raw}]{fare_str}"
             elif cinfo.get("is_rac"):
                 cls_score = 220.0  # Guaranteed Boarding & Half-Berth
+                tag = "RAC"
                 desc = f"{cls} RAC [{raw}]{fare_str}"
             elif cinfo.get("is_waitlist"):
+                tag = "WAITLIST"
                 chance = 50
                 if "%" in pred:
                     try:
@@ -58,17 +66,20 @@ class ItineraryScorer:
                     desc = f"{cls} Deep WL [{raw}]{fare_str}"
             elif cinfo.get("is_regret"):
                 cls_score = -50.0
+                tag = "REGRET"
                 desc = f"{cls} REGRET"
             else:
                 cls_score = 0.0
+                tag = "NONE"
                 desc = f"{cls} {raw}{fare_str}"
 
             if cls_score > best_score:
                 best_score = cls_score
                 best_cls = cls
                 best_desc = desc
+                best_tag = tag
 
-        return best_score, best_cls, best_desc
+        return best_score, best_cls, best_desc, best_tag
 
     @classmethod
     def rank_itineraries(
@@ -82,13 +93,16 @@ class ItineraryScorer:
 
             if itin.route_type == "DIRECT":
                 leg = itin.legs[0]
-                leg_score, best_cls, desc = cls.evaluate_leg(leg, preferred_class)
+                leg_score, best_cls, desc, tag = cls.evaluate_leg(leg, preferred_class)
                 score += leg_score * 2.0
 
-                if leg_score >= 200.0:
+                if tag == "CONFIRMED":
                     score += 120.0  # Direct train convenience bonus if seat exists
                     itin.booking_confidence = "CONFIRMED"
-                elif leg_score > 0:
+                elif tag == "RAC":
+                    score += 60.0
+                    itin.booking_confidence = "RAC"
+                elif tag == "WAITLIST":
                     itin.booking_confidence = "WAITLIST"
                 else:
                     itin.booking_confidence = "REGRET"
@@ -98,59 +112,60 @@ class ItineraryScorer:
 
             elif itin.route_type == "POINT_BEYOND":
                 leg = itin.legs[0]
-                leg_score, best_cls, desc = cls.evaluate_leg(leg, preferred_class)
+                leg_score, best_cls, desc, tag = cls.evaluate_leg(leg, preferred_class)
                 score += leg_score * 1.9 + 110.0  # High bonus for unlocking confirmed quota
 
-                if leg_score >= 200.0:
+                if tag == "CONFIRMED":
                     itin.booking_confidence = "CONFIRMED"
-                elif leg_score > 0:
+                elif tag == "RAC":
+                    itin.booking_confidence = "RAC"
+                elif tag == "WAITLIST":
                     itin.booking_confidence = "WAITLIST"
                 else:
                     itin.booking_confidence = "REGRET"
 
-                summaries.append(f"Point-Beyond ({itin.booking_origin} \u2192 {itin.destination}): {desc}")
+                summaries.append(f"Point-Beyond ({itin.booking_origin} → {itin.destination}): {desc}")
                 viable_classes.append(best_cls)
 
             elif itin.route_type == "SAME_TRAIN_SPLIT":
                 leg1 = itin.legs[0]
                 leg2 = itin.legs[1]
-                leg1_score, cls1, desc1 = cls.evaluate_leg(leg1, preferred_class)
-                leg2_score, cls2, desc2 = cls.evaluate_leg(leg2, preferred_class)
+                leg1_score, cls1, desc1, tag1 = cls.evaluate_leg(leg1, preferred_class)
+                leg2_score, cls2, desc2, tag2 = cls.evaluate_leg(leg2, preferred_class)
 
-                if leg1_score < 0 or leg2_score < 0:
+                if tag1 == "REGRET" or tag2 == "REGRET":
                     score = -80.0
                     itin.booking_confidence = "REGRET"
                 else:
                     score += (leg1_score + leg2_score) + 130.0  # High bonus: no train change needed
-                    if leg1_score >= 200.0 and leg2_score >= 200.0:
+                    if tag1 == "CONFIRMED" and tag2 == "CONFIRMED":
                         itin.booking_confidence = "CONFIRMED"
-                    elif leg1_score >= 100.0 and leg2_score >= 100.0:
+                    elif tag1 in ("CONFIRMED", "RAC") and tag2 in ("CONFIRMED", "RAC"):
                         itin.booking_confidence = "RAC"
                     else:
                         itin.booking_confidence = "WAITLIST"
 
-                summaries.append(f"Part 1 ({itin.origin}\u2192{itin.split_station}): {desc1}")
-                summaries.append(f"Part 2 ({itin.split_station}\u2192{itin.destination}): {desc2}")
+                summaries.append(f"Part 1 ({itin.origin}→{itin.split_station}): {desc1}")
+                summaries.append(f"Part 2 ({itin.split_station}→{itin.destination}): {desc2}")
                 viable_classes.extend([cls1, cls2])
 
             else:  # 1_TRANSFER
                 leg1 = itin.legs[0]
                 leg2 = itin.legs[1]
 
-                leg1_score, cls1, desc1 = cls.evaluate_leg(leg1, preferred_class)
-                leg2_score, cls2, desc2 = cls.evaluate_leg(leg2, preferred_class)
+                leg1_score, cls1, desc1, tag1 = cls.evaluate_leg(leg1, preferred_class)
+                leg2_score, cls2, desc2, tag2 = cls.evaluate_leg(leg2, preferred_class)
 
-                if leg1_score < 0 or leg2_score < 0:
+                if tag1 == "REGRET" or tag2 == "REGRET":
                     score = -100.0
                     itin.booking_confidence = "REGRET"
                 else:
                     score += (leg1_score + leg2_score)
 
-                    # Bonus if 100% Confirmed on BOTH legs
-                    if leg1_score >= 300.0 and leg2_score >= 300.0:
+                    if tag1 == "CONFIRMED" and tag2 == "CONFIRMED":
                         score += 150.0
                         itin.booking_confidence = "CONFIRMED"
-                    elif leg1_score >= 220.0 and leg2_score >= 220.0:
+                    elif tag1 in ("CONFIRMED", "RAC") and tag2 in ("CONFIRMED", "RAC"):
                         score += 60.0
                         itin.booking_confidence = "RAC"
                     else:
@@ -176,8 +191,8 @@ class ItineraryScorer:
                     penalty = (itin.detour_ratio - 1.15) * 350.0
                     score -= min(penalty, 180.0)
 
-                summaries.append(f"Leg 1 ({itin.origin}\u2192{itin.transit_hub}): {desc1}")
-                summaries.append(f"Leg 2 ({itin.transit_hub}\u2192{itin.destination}): {desc2}")
+                summaries.append(f"Leg 1 ({itin.origin}→{itin.transit_hub}): {desc1}")
+                summaries.append(f"Leg 2 ({itin.transit_hub}→{itin.destination}): {desc2}")
                 viable_classes.extend([cls1, cls2])
 
             # Travel duration penalty (deduct 1.2 points per hour of travel)

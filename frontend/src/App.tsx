@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  Train,
   ArrowRightLeft,
   Search,
   AlertCircle,
@@ -17,9 +16,18 @@ import {
   Trash2,
   ChevronDown,
   Menu,
-  Bot
+  Bot,
+  Clock as ClockIcon,
+  Ticket,
+  Radio
 } from 'lucide-react';
 import { StationInput } from './components/StationInput';
+import { TrainInput } from './components/TrainInput';
+import { HeroSection } from './components/HeroSection';
+import { IRCTC_QUOTAS } from './constants';
+import { PnrStatusModal } from './components/PnrStatusModal';
+import { TrackTrainModal } from './components/TrackTrainModal';
+import type { TrainSearchResult } from './services/api';
 import { ItineraryCard } from './components/ItineraryCard';
 import { AmbientRouteCanvas } from './components/AmbientRouteCanvas';
 import { BootLoader } from './components/BootLoader';
@@ -32,8 +40,9 @@ import { ExportShareModal } from './components/ExportShareModal';
 import { SearchingRadarLoader } from './components/SearchingRadarLoader';
 import { InteractiveTrainCanvas } from './components/InteractiveTrainCanvas';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
+import { VacancyFinderView } from './components/VacancyFinderView';
 import { ToastProvider, useToast } from './components/Toast';
-import { useTheme } from './context/ThemeContext';
+import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
 import { searchRoutesREST, searchStations } from './services/api';
 import type { RouteItinerary, StationItem } from './types';
 
@@ -49,17 +58,6 @@ const POPULAR_PAIRS = [
   { from: { code: 'MAS', name: 'Chennai Central', city: 'Chennai', state: 'Tamil Nadu' }, to: { code: 'SBC', name: 'KSR Bengaluru', city: 'Bengaluru', state: 'Karnataka' } },
   { from: { code: 'HWH', name: 'Howrah Jn', city: 'Kolkata', state: 'West Bengal' }, to: { code: 'NDLS', name: 'New Delhi', city: 'Delhi', state: 'Delhi' } },
   { from: { code: 'ADI', name: 'Ahmedabad Jn', city: 'Ahmedabad', state: 'Gujarat' }, to: { code: 'PUNE', name: 'Pune Jn', city: 'Pune', state: 'Maharashtra' } },
-];
-
-const IRCTC_QUOTAS = [
-  { code: 'GN', label: 'General Quota (GN)', desc: 'Standard open allocation' },
-  { code: 'TQ', label: 'Tatkal Quota (TQ)', desc: 'Emergency 1-day prior reservation' },
-  { code: 'PT', label: 'Premium Tatkal (PT)', desc: 'Dynamic surge confirmed booking' },
-  { code: 'LD', label: 'Ladies Quota (LD)', desc: 'Reserved for female solo travelers' },
-  { code: 'SS', label: 'Senior Citizen (SS)', desc: 'Lower berth quota (60+ M / 45+ F)' },
-  { code: 'HP', label: 'Divyangjan (HP)', desc: 'Physically disabled concession' },
-  { code: 'FT', label: 'Foreign Tourist (FT)', desc: '365 days advance for international visitors' },
-  { code: 'DF', label: 'Defence Quota (DF)', desc: 'Armed forces military warrant' },
 ];
 
 const TRAIN_CATEGORIES = [
@@ -122,7 +120,7 @@ function formatDDMMYYYYToISO(dateStr: string): string {
 
 const MainApp: React.FC = () => {
   const { showToast } = useToast();
-  const { toggleTheme, isDark } = useTheme();
+  const { toggleTheme, isDark, use12Hour, toggleTimeFormat, uiTheme, setUiTheme, accentColor, setAccentColor } = useTheme();
 
   // Boot sequence state: Display the iconic train boot loader on page refresh/load
   const [isBooting, setIsBooting] = useState<boolean>(true);
@@ -132,7 +130,7 @@ const MainApp: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY'>('OPTIMIZER');
 
   // Close menu on click outside
   useEffect(() => {
@@ -174,6 +172,9 @@ const MainApp: React.FC = () => {
   const [hubFilter, setHubFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'SCORE' | 'DURATION' | 'FARE' | 'DEPARTURE'>('SCORE');
   const [textFilter, setTextFilter] = useState('');
+  const [trainSearchValue, setTrainSearchValue] = useState<TrainSearchResult | null>(null);
+  const [isPnrModalOpen, setIsPnrModalOpen] = useState(false);
+  const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
 
   // Advanced Filters
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -192,6 +193,7 @@ const MainApp: React.FC = () => {
     name: string;
     boarding: string;
     alighting: string;
+    view?: 'LIST' | 'MAP' | 'LIVE';
   } | null>(null);
 
   const [activeCoachTrain, setActiveCoachTrain] = useState<{
@@ -299,6 +301,7 @@ const MainApp: React.FC = () => {
     setHubFilter('ALL');
     setSortBy('SCORE');
     setTextFilter('');
+    setTrainSearchValue(null);
     setShowAdvancedFilters(false);
     setSameStationOnly(false);
     setMinLayoverMinutes(0);
@@ -514,7 +517,10 @@ const MainApp: React.FC = () => {
     <>
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
-      <div className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-zinc-950 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950`}>
+      <div
+        className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-zinc-950 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950`}
+        style={{ backgroundColor: 'var(--surface-bg)' }}
+      >
         {/* Top Ambient Visualizer Header */}
         <header className="relative border-b border-zinc-200/80 dark:border-zinc-800/80 glass-card bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40 no-print transition-all">
           {/* Three.js Ambient Particle Grid Canvas (isolated overflow) */}
@@ -527,20 +533,28 @@ const MainApp: React.FC = () => {
 
           <div className="relative max-w-6xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4">
             <div className="flex items-center justify-between gap-3">
-              {/* Brand & Tagline - Clean Two-Line Vertical Stack */}
-              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                <span className="p-1.5 sm:p-2 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-mono text-sm font-bold flex items-center justify-center shadow-xs shrink-0">
-                  <Train className="w-4 h-4 sm:w-5 sm:h-5" />
+              {/* Brand & Tagline - Doubles as Home Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMode('OPTIMIZER');
+                  handleResetSearch();
+                }}
+                title="Go to Home"
+                className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
+              >
+                <span className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition group-hover:opacity-90">
+                  <img src="/logo-icon.png" alt="IRCTC AGENT" className="w-full h-full object-contain" />
                 </span>
-                <div className="flex flex-col min-w-0">
+                <div className="flex flex-col min-w-0 text-left">
                   <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight font-mono text-zinc-950 dark:text-white leading-tight">
-                    IrctcAgent
+                    IRCTC AGENT
                   </h1>
                   <p className="text-[11px] sm:text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium leading-tight truncate">
                     Book Your Last Available Ticket.
                   </p>
                 </div>
-              </div>
+              </button>
 
               {/* Navigation Menu Bar */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -630,6 +644,25 @@ const MainApp: React.FC = () => {
                           </span>
                           {activeMode === 'AGENT' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveMode('VACANCY');
+                            setIsMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
+                            activeMode === 'VACANCY'
+                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
+                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Search className="w-4 h-4 text-emerald-500" />
+                            <span>Seat-Hop Finder</span>
+                          </span>
+                          {activeMode === 'VACANCY' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+                        </button>
                       </div>
 
                       <div className="py-1 space-y-0.5">
@@ -649,6 +682,63 @@ const MainApp: React.FC = () => {
                             {isDark ? 'Dark' : 'Light'}
                           </span>
                         </button>
+
+                        {/* 12hr / 24hr Time Format Toggle */}
+                        <button
+                          type="button"
+                          onClick={toggleTimeFormat}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2">
+                            <ClockIcon className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
+                            <span>Time Format</span>
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
+                            {use12Hour ? '12-Hour (AM/PM)' : '24-Hour'}
+                          </span>
+                        </button>
+
+                        {/* Accent Colour Picker */}
+                        <div className="px-3 py-2">
+                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">Accent Colour</span>
+                          <div className="flex items-center gap-2">
+                            {ACCENT_PRESETS.map(p => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                title={p.label}
+                                onClick={() => setAccentColor(p.id)}
+                                className="w-5 h-5 rounded-full border-2 transition"
+                                style={{ backgroundColor: p.value, borderColor: accentColor === p.value ? '#18181b' : 'transparent' }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* UI Theme Presets */}
+                        <div className="px-3 py-2">
+                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">App Theme</span>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {UI_THEMES.map(t => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                title={t.description}
+                                onClick={() => setUiTheme(t.id)}
+                                className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] font-mono transition ${
+                                  uiTheme === t.id ? 'border-zinc-900 dark:border-white bg-zinc-100 dark:bg-zinc-800' : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
+                                }`}
+                              >
+                                <span className="flex gap-0.5">
+                                  {t.preview.map((c, i) => (
+                                    <span key={i} className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: c }} />
+                                  ))}
+                                </span>
+                                {t.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
 
                         {/* How To Know / How It Works Button Inside Menu Bar */}
                         <button
@@ -718,10 +808,37 @@ const MainApp: React.FC = () => {
               }}
             />
           </main>
+        ) : activeMode === 'VACANCY' ? (
+          <main className="flex-1 w-full">
+            <VacancyFinderView />
+          </main>
         ) : (
+          <>
+          {!hasSearched && (
+            <HeroSection
+              fromStation={fromStation}
+              toStation={toStation}
+              setFromStation={setFromStation}
+              setToStation={setToStation}
+              handleSwap={handleSwap}
+              journeyDate={journeyDate}
+              setJourneyDate={setJourneyDate}
+              quota={quota}
+              setQuota={setQuota}
+              onSubmit={handleSearchSubmit}
+              isSearching={isSearching}
+            />
+          )}
           <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
-            {/* Search Control Card with Glass Panel (Enlarged & Primary Focus) */}
-              <div className="glass-card bg-white/95 dark:bg-zinc-900/95 border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 shadow-xl dark:shadow-2xl no-print transition-all ring-1 ring-zinc-950/5 dark:ring-white/10">
+            {/* Search Control Card with Glass Panel (shown once a search has been made, to refine it) */}
+            {hasSearched && (
+              <div
+                className="glass-card relative overflow-hidden border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 shadow-xl dark:shadow-2xl no-print transition-all ring-1 ring-zinc-950/5 dark:ring-white/10"
+                style={{
+                  backgroundImage: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%)',
+                  backgroundColor: 'var(--surface-bg)',
+                }}
+              >
             {/* Focused Search Card Header */}
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800/80">
               <div className="flex items-center gap-2 min-w-0">
@@ -735,7 +852,8 @@ const MainApp: React.FC = () => {
               </span>
             </div>
 
-            <form onSubmit={handleSearchSubmit} className="space-y-4 sm:space-y-5">
+            <div className="flex flex-col lg:flex-row gap-5 lg:gap-6">
+            <form onSubmit={handleSearchSubmit} className="space-y-4 sm:space-y-5 flex-1 min-w-0">
               {/* Origin & Destination Inputs with Swap */}
               <div className="grid grid-cols-1 md:grid-cols-11 gap-2.5 sm:gap-3.5 items-end">
                 <div className="md:col-span-5">
@@ -768,6 +886,18 @@ const MainApp: React.FC = () => {
                     size="lg"
                   />
                 </div>
+              </div>
+
+              {/* Optional: Filter results by a specific train (number or name) */}
+              <div className="max-w-sm">
+                <TrainInput
+                  label="Looking for a specific train? (optional)"
+                  value={trainSearchValue}
+                  onChange={(t) => {
+                    setTrainSearchValue(t);
+                    setTextFilter(t ? t.train_number : '');
+                  }}
+                />
               </div>
 
               {/* Date, Quota, Class, and Submit Row (Mobile 2-col compact grid) */}
@@ -973,7 +1103,31 @@ const MainApp: React.FC = () => {
                 </div>
               )}
             </form>
+
+            {/* Quick Actions Side Panel (PNR Status / Track Your Train) */}
+            <div className="flex lg:flex-col gap-2.5 lg:w-48 shrink-0 lg:border-l lg:border-zinc-200 dark:lg:border-zinc-800 lg:pl-5">
+              <button
+                type="button"
+                onClick={() => setIsPnrModalOpen(true)}
+                className="flex-1 lg:flex-initial flex items-center gap-2.5 px-3.5 py-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-current transition text-left"
+                style={{ color: 'var(--accent)' }}
+              >
+                <Ticket className="w-5 h-5 shrink-0" />
+                <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">Check PNR Status</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsTrackModalOpen(true)}
+                className="flex-1 lg:flex-initial flex items-center gap-2.5 px-3.5 py-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-current transition text-left"
+                style={{ color: 'var(--accent)' }}
+              >
+                <Radio className="w-5 h-5 shrink-0" />
+                <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">Track Your Train</span>
+              </button>
+            </div>
+            </div>
           </div>
+            )}
 
           {/* Interactive 5-Day Availability Matrix Strip */}
           {fromStation && toStation && (
@@ -1183,8 +1337,8 @@ const MainApp: React.FC = () => {
                       fromName={fromStation?.name || itinerary.origin}
                       toName={toStation?.name || itinerary.destination}
                       doj={journeyDate}
-                      onOpenSchedule={(no, name, boarding, alighting) =>
-                        setActiveScheduleTrain({ no, name, boarding, alighting })
+                      onOpenSchedule={(no, name, boarding, alighting, view) =>
+                        setActiveScheduleTrain({ no, name, boarding, alighting, view })
                       }
                       onOpenCoachLayout={(no, name) =>
                         setActiveCoachTrain({ no, name })
@@ -1279,7 +1433,20 @@ const MainApp: React.FC = () => {
             </div>
           )}
         </main>
+        </>
       )}
+
+        {isPnrModalOpen && <PnrStatusModal onClose={() => setIsPnrModalOpen(false)} />}
+
+        {isTrackModalOpen && (
+          <TrackTrainModal
+            onClose={() => setIsTrackModalOpen(false)}
+            onTrack={(no, name) => {
+              setIsTrackModalOpen(false);
+              setActiveScheduleTrain({ no, name, boarding: '', alighting: '', view: 'LIVE' });
+            }}
+          />
+        )}
 
         {/* Modal: Train Schedule & Platform Stops */}
         {activeScheduleTrain && (
@@ -1288,6 +1455,7 @@ const MainApp: React.FC = () => {
             trainName={activeScheduleTrain.name}
             boardingCode={activeScheduleTrain.boarding}
             alightingCode={activeScheduleTrain.alighting}
+            initialView={activeScheduleTrain.view}
             onClose={() => setActiveScheduleTrain(null)}
           />
         )}
@@ -1418,37 +1586,35 @@ const MainApp: React.FC = () => {
           </div>
         )}
 
-        {/* Footer (Rendered only on Direct Optimizer mode, hidden in Agent Chat full screen) */}
-        {activeMode === 'OPTIMIZER' && (
+        {/* Footer (Rendered only on Direct Optimizer / Seat-Hop Finder modes, hidden in Agent Chat full screen) */}
+        {(activeMode === 'OPTIMIZER' || activeMode === 'VACANCY') && (
           <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 py-6 mt-12 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400 no-print">
-            <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-zinc-900 dark:text-white">IrctcAgent</span>
-                <span>&bull;</span>
-                <span>v2.0</span>
-                <span>&bull;</span>
-                <a
-                  href="https://techycsr.dev"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-zinc-950 dark:hover:text-white transition font-medium text-zinc-700 dark:text-zinc-300 underline underline-offset-2 flex items-center gap-1"
-                >
-                  <span>Developed by @TechyCSR</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
+            <div className="max-w-6xl mx-auto px-4 space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-zinc-900 dark:text-white">IRCTC AGENT</span>
+                  <span>&bull;</span>
+                  <span>v2.0</span>
+                  <span>&bull;</span>
+                  <span className="font-medium text-zinc-700 dark:text-zinc-300">@dlife</span>
+                </div>
 
-              <div className="flex items-center gap-4 text-zinc-600 dark:text-zinc-400">
-                <a
-                  href="https://www.irctc.co.in"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-zinc-950 dark:hover:text-white transition flex items-center gap-1"
-                >
-                  <span>Official IRCTC Portal</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                <div className="flex items-center gap-4 text-zinc-600 dark:text-zinc-400">
+                  <a
+                    href="https://www.irctc.co.in"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-zinc-950 dark:hover:text-white transition flex items-center gap-1"
+                  >
+                    <span>Official IRCTC Portal</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-600 max-w-2xl mx-auto">
+                IRCTC AGENT is an independent, experimental personal project. It is not affiliated with, endorsed by, or an official
+                service of Indian Railways or IRCTC. Always verify booking details on the official IRCTC portal.
+              </p>
             </div>
           </footer>
         )}

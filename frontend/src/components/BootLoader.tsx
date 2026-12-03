@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Train } from 'lucide-react';
 
 interface BootLoaderProps {
   onComplete: () => void;
@@ -52,11 +51,9 @@ export const BootLoader: React.FC<BootLoaderProps> = ({ onComplete }) => {
       }`}
     >
       <div className="max-w-xs w-full px-6 flex flex-col items-center space-y-6">
-        {/* Minimal Glyph */}
+        {/* Brand Mark */}
         <div className="relative">
-          <div className="w-12 h-12 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shadow-lg">
-            <Train className="w-6 h-6 animate-pulse" />
-          </div>
+          <img src="/logo-icon.png" alt="IRCTC AGENT" className="w-16 h-16 object-contain animate-pulse" />
           <div className="absolute -inset-1 rounded-xl border border-zinc-300 dark:border-zinc-700 -z-10 animate-ping opacity-30" />
         </div>
 

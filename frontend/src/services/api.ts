@@ -72,6 +72,8 @@ export interface SearchResponse {
   total_evaluated: number;
   total_confirmed: number;
   lowest_fare: number;
+  /** When the availability data was fetched from the source (UTC ISO-8601). */
+  fetched_at?: string;
   routes: RouteItinerary[];
 }
 

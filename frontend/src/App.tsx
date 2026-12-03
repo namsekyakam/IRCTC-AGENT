@@ -544,7 +544,7 @@ const MainApp: React.FC = () => {
                 className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
               >
                 <span className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition group-hover:opacity-90">
-                  <img src="/logo-icon.png" alt="IRCTC AGENT" className="w-full h-full object-contain" />
+                  <img src="/favicon.svg" alt="IRCTC AGENT" className="w-full h-full object-contain" />
                 </span>
                 <div className="flex flex-col min-w-0 text-left">
                   <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight font-mono text-zinc-950 dark:text-white leading-tight">

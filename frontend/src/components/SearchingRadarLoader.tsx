@@ -28,12 +28,12 @@ const SEARCH_PHASES = [
   {
     icon: Radio,
     title: '1-Transfer Corridor Geometry',
-    subtitle: 'Evaluating junction hubs, cross-terminal taxi buffers & layover safety...',
+    subtitle: 'Checking junction hubs and timetable connection buffers...',
   },
   {
     icon: ShieldCheck,
-    title: 'Finalizing Confirmed Itineraries',
-    subtitle: 'Computing confirmation probability, lowest fares & IRCTC direct booking handoffs...',
+    title: 'Ranking Itineraries',
+    subtitle: 'Sorting options by availability returned, journey time and fare...',
   },
 ];
 

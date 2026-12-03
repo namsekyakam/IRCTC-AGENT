@@ -9,7 +9,7 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 _current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 
 try:
     from app.engine import PublicSearchEngine
+    from app.client import begin_provider_tracking
     from app.stations import STATIONS_DATA, search_stations
     from app.cache import search_cache, schedule_cache, multidate_cache
     from app.watchdog import watchdog_manager, calculate_charting_status
@@ -37,6 +38,7 @@ try:
     from app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
 except ImportError:
     from backend.app.engine import PublicSearchEngine
+    from backend.app.client import begin_provider_tracking
     from backend.app.stations import STATIONS_DATA, search_stations
     from backend.app.cache import search_cache, schedule_cache, multidate_cache
     from backend.app.watchdog import watchdog_manager, calculate_charting_status
@@ -175,6 +177,7 @@ async def search_routes(
         return cached
 
     try:
+        stats = begin_provider_tracking()
         ranked = await engine.search_all(
             origin_code=src,
             dest_code=dst,
@@ -182,6 +185,18 @@ async def search_routes(
             quota=quota,
             preferred_class=preferred_class
         )
+        provider = _provider_summary(stats)
+
+        if not ranked and provider["state"] == "unavailable":
+            # Every upstream lookup failed: this is not "no trains", it is "no data".
+            return JSONResponse(status_code=503, content={
+                "status": "provider_error",
+                "message": "The train data provider could not be reached, so availability is unknown. Please retry in a moment.",
+                "origin": src,
+                "destination": dst,
+                "date": norm_date,
+                "provider": provider,
+            })
 
         serialized = [engine._serialize_itin(it, quota=quota) for it in ranked[:60]]
         confirmed_count = sum(1 for it in ranked if it.booking_confidence == "CONFIRMED")
@@ -195,13 +210,33 @@ async def search_routes(
             "total_evaluated": len(ranked),
             "total_confirmed": confirmed_count,
             "lowest_fare": lowest_fare,
+            "provider": provider,
             "routes": serialized
         }
-        await search_cache.set(cache_key, res_payload, ttl=300)
+        # Only cache complete answers; a partial provider outage should be retried.
+        if provider["state"] == "ok":
+            await search_cache.set(cache_key, res_payload, ttl=300)
         return res_payload
     except Exception as e:
         logger.exception("Search error")
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
+def _provider_summary(stats: Dict[str, Any]) -> Dict[str, Any]:
+    """Describe how complete and how fresh the upstream availability data is."""
+    calls, failed = stats.get("calls", 0), stats.get("failed", 0)
+    if calls and failed == calls:
+        state = "unavailable"
+    elif failed:
+        state = "partial"
+    else:
+        state = "ok"
+    oldest = stats.get("oldest_fetch_ts")
+    data_as_of = (
+        datetime.fromtimestamp(oldest, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+        if oldest else None
+    )
+    return {"state": state, "lookups": calls, "failed_lookups": failed, "data_as_of": data_as_of}
 
 
 @app.get("/api/search/stream")
@@ -390,23 +425,29 @@ async def get_multi_date_availability(
     date_objs = [start_dt + timedelta(days=i) for i in range(days)]
     date_strs = [d.strftime("%d-%m-%Y") for d in date_objs]
 
-    tasks = [
-        engine.client.fetch_trains(src, dst, d_str, quota)
-        for d_str in date_strs
-    ]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    async def _fetch_tracked(d_str: str):
+        # Each gather() task runs in its own context copy, so this tracks just one date.
+        stats = begin_provider_tracking()
+        trains = await engine.client.fetch_trains(src, dst, d_str, quota)
+        return trains, not (stats["calls"] and stats["failed"] == stats["calls"])
+
+    results = await asyncio.gather(*[_fetch_tracked(d) for d in date_strs], return_exceptions=True)
 
     summary = []
-    for d_obj, d_str, trains in zip(date_objs, date_strs, results):
-        if isinstance(trains, Exception) or not trains:
-            trains_list = []
+    for d_obj, d_str, res in zip(date_objs, date_strs, results):
+        if isinstance(res, Exception):
+            trains_list, data_available = [], False
         else:
-            trains_list = trains
+            trains, data_available = res
+            trains_list = trains or []
 
         confirmed_count = 0
         rac_count = 0
         min_fare = 999999
-        best_status = "NO DIRECT TRAINS" if not trains_list else "WL / CLOSED"
+        if not data_available:
+            best_status = "UNKNOWN"
+        else:
+            best_status = "NO DIRECT TRAINS" if not trains_list else "WL / CLOSED"
 
         for t in trains_list:
             avail = t.get("availability") or {}
@@ -435,6 +476,7 @@ async def get_multi_date_availability(
             "confirmed_trains": confirmed_count,
             "rac_trains": rac_count,
             "status_label": best_status,
+            "data_available": data_available,
             "lowest_fare": min_fare if min_fare != 999999 else 0
         })
 
@@ -444,7 +486,9 @@ async def get_multi_date_availability(
         "quota": quota,
         "dates": summary
     }
-    await multidate_cache.set(md_cache_key, response_data, ttl=300)
+    # Do not cache a strip with unknown days; the provider may be back on the next request.
+    if all(item["data_available"] for item in summary):
+        await multidate_cache.set(md_cache_key, response_data, ttl=300)
     return response_data
 
 

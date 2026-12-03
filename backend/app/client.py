@@ -4,6 +4,7 @@ Features connection pooling, in-memory TTL caching, rate-limit semaphore, and re
 """
 
 import asyncio
+import contextvars
 import logging
 import re
 import time
@@ -20,6 +21,33 @@ except ImportError:
     confirmtkt = DummyConfirmTkt()
 
 logger = logging.getLogger("IrctcAgent.Client")
+
+# Per-request provider bookkeeping. A search endpoint calls begin_provider_tracking()
+# and reads the dict back afterwards; asyncio tasks inherit the context, so every
+# fetch made on behalf of that request records into the same dict. This lets the
+# API tell "no trains" apart from "the data provider could not be reached", and
+# report how old the availability data actually is instead of inventing a time.
+_provider_stats: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
+    "provider_stats", default=None
+)
+
+
+def begin_provider_tracking() -> Dict[str, Any]:
+    stats: Dict[str, Any] = {"calls": 0, "failed": 0, "oldest_fetch_ts": None}
+    _provider_stats.set(stats)
+    return stats
+
+
+def _record_provider_call(ok: bool, fetched_ts: Optional[float] = None) -> None:
+    stats = _provider_stats.get()
+    if stats is None:
+        return
+    stats["calls"] += 1
+    if not ok:
+        stats["failed"] += 1
+    elif fetched_ts is not None:
+        oldest = stats["oldest_fetch_ts"]
+        stats["oldest_fetch_ts"] = fetched_ts if oldest is None else min(oldest, fetched_ts)
 
 
 def safe_int_fare(raw_fare: Any) -> int:
@@ -69,6 +97,7 @@ class AsyncTrainClient:
             if key in self._cache:
                 timestamp, cached_trains = self._cache[key]
                 if (now - timestamp) < self._cache_ttl:
+                    _record_provider_call(True, timestamp)
                     return cached_trains
 
         async with self._semaphore:
@@ -85,6 +114,7 @@ class AsyncTrainClient:
 
                     async with self._lock:
                         self._cache[key] = (now, normalized)
+                    _record_provider_call(True, now)
                     return normalized
 
                 except Exception as e:
@@ -93,6 +123,7 @@ class AsyncTrainClient:
                         await asyncio.sleep(0.3 * attempt)
 
             logger.warning(f"Could not fetch {src}->{dest} on {doj}: {last_err}")
+            _record_provider_call(False)
             return []
 
     def _normalize_trains(

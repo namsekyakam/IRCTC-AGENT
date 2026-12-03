@@ -21,6 +21,8 @@ export interface TrainLeg {
   category?: TrainCategoryInfo;
   from: string;
   to: string;
+  from_name?: string | null;
+  to_name?: string | null;
   departure: string;
   arrival: string;
   dep_time_only?: string;
@@ -30,6 +32,7 @@ export interface TrainLeg {
   alt_from: string[];
   alt_to: string[];
   seats: Record<string, string>;
+  predictions?: Record<string, string>;
   fares: Record<string, number>;
 }
 
@@ -40,6 +43,8 @@ export interface RouteItinerary {
   type: 'DIRECT' | '1_TRANSFER' | 'SAME_TRAIN_SPLIT' | 'POINT_BEYOND';
   origin: string;
   destination: string;
+  origin_name?: string | null;
+  destination_name?: string | null;
   hub: string;
   corridor: string;
   is_detour: boolean;
@@ -146,6 +151,8 @@ export interface MultiDateItem {
   confirmed_trains: number;
   rac_trains: number;
   status_label: string;
+  /** false when the provider could not be reached for this date (status unknown). */
+  data_available?: boolean;
   lowest_fare: number;
 }
 

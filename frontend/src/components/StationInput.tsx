@@ -88,14 +88,8 @@ export const StationInput: React.FC<StationInputProps> = ({
 
   return (
     <div className="relative w-full" ref={wrapperRef}>
-      <div className={`flex items-center justify-between ${isLg ? 'mb-2' : 'mb-1.5'}`}>
-        <label
-          className={`font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider ${
-            isLg ? 'text-xs' : 'text-[11px]'
-          }`}
-        >
-          {label}
-        </label>
+      <div className="flex items-center justify-between mb-1.5 min-h-[22px]">
+        <span className="field-label mb-0">{label}</span>
         {value && (
           <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
             {value.code}
@@ -121,10 +115,9 @@ export const StationInput: React.FC<StationInputProps> = ({
             else if (query) fetchStations(query);
           }}
           placeholder={placeholder}
-          className={`w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-semibold text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-white focus:border-zinc-950 dark:focus:border-white transition-all shadow-xs ${
-            isLg
-              ? 'pl-11 pr-10 py-3.5 rounded-xl text-base'
-              : 'pl-10 pr-9 py-2.5 rounded-lg text-sm'
+          aria-label={label}
+          className={`field placeholder:text-zinc-400 dark:placeholder:text-zinc-500 placeholder:font-medium ${
+            isLg ? 'pl-11 pr-10 text-base' : 'pl-10 pr-9'
           }`}
         />
 

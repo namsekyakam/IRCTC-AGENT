@@ -22,6 +22,7 @@ try:
     from app.stations import (
         CITY_CLUSTERS,
         STATIONS_BY_CODE,
+        STATION_NAMES,
         get_cluster_station_codes,
         haversine_distance,
     )
@@ -39,6 +40,7 @@ except ImportError:
     from backend.app.stations import (
         CITY_CLUSTERS,
         STATIONS_BY_CODE,
+        STATION_NAMES,
         get_cluster_station_codes,
         haversine_distance,
     )
@@ -99,6 +101,11 @@ def generate_irctc_link(
     if boarding_stn and boarding_stn != src:
         url += f"&boardingStn={boarding_stn}"
     return url
+
+
+def _station_name(code: Optional[str]) -> Optional[str]:
+    """Full station name from the bundled station list, or None if the code is unknown."""
+    return STATION_NAMES.get((code or "").upper())
 
 
 class PublicSearchEngine:
@@ -740,6 +747,8 @@ class PublicSearchEngine:
 
         return {
             "id": it.itinerary_id,
+            "origin_name": _station_name(it.origin),
+            "destination_name": _station_name(it.destination),
             "rank": it.recommendation_rank,
             "score": it.score,
             "type": it.route_type,
@@ -778,6 +787,8 @@ class PublicSearchEngine:
                     "category": classify_train(l.train_number, l.train_name),
                     "from": l.from_station,
                     "to": l.to_station,
+                    "from_name": _station_name(l.from_station),
+                    "to_name": _station_name(l.to_station),
                     "departure": l.dep_formatted,
                     "arrival": l.arr_formatted,
                     "dep_time_only": l.dep_datetime.strftime("%H:%M"),
@@ -790,6 +801,11 @@ class PublicSearchEngine:
                         cls: cinfo["raw_status"]
                         for cls, cinfo in l.availability.items()
                         if cinfo.get("raw_status")
+                    },
+                    "predictions": {
+                        cls: cinfo["prediction"]
+                        for cls, cinfo in l.availability.items()
+                        if cinfo.get("prediction")
                     },
                     "fares": l.fares_by_class
                 }

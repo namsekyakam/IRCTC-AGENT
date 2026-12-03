@@ -19,7 +19,9 @@ import {
   Bot,
   Clock as ClockIcon,
   Ticket,
-  Radio
+  Radio,
+  TrainFront,
+  AlertTriangle
 } from 'lucide-react';
 import { StationInput } from './components/StationInput';
 import { TrainInput } from './components/TrainInput';
@@ -29,7 +31,6 @@ import { PnrStatusModal } from './components/PnrStatusModal';
 import { TrackTrainModal } from './components/TrackTrainModal';
 import type { TrainSearchResult } from './services/api';
 import { ItineraryCard } from './components/ItineraryCard';
-import { AmbientRouteCanvas } from './components/AmbientRouteCanvas';
 import { BootLoader } from './components/BootLoader';
 import { TrainScheduleModal } from './components/TrainScheduleModal';
 import { DateStripSelector } from './components/DateStripSelector';
@@ -38,12 +39,14 @@ import { FareBreakdownModal } from './components/FareBreakdownModal';
 import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
 import { SearchingRadarLoader } from './components/SearchingRadarLoader';
-import { InteractiveTrainCanvas } from './components/InteractiveTrainCanvas';
+import { LazyTrainScene } from './components/LazyTrainScene';
+import { SearchStatePanel } from './components/SearchStatePanel';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
 import { ToastProvider, useToast } from './components/Toast';
 import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
-import { searchRoutesREST, searchStations } from './services/api';
+import { searchRoutesREST, searchStations, SearchError } from './services/api';
+import type { ProviderStatus, SearchErrorKind } from './services/api';
 import type { RouteItinerary, StationItem } from './types';
 
 interface RecentSearchItem {
@@ -161,6 +164,10 @@ const MainApp: React.FC = () => {
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [lowestFare, setLowestFare] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
+  // Keeps "data unavailable" separate from "no trains" (see SearchStatePanel)
+  const [searchError, setSearchError] = useState<{ kind: SearchErrorKind; message: string } | null>(null);
+  const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   // Pagination limit: show first 12 routes, then load +5 each time
   const [visibleCount, setVisibleCount] = useState<number>(12);
@@ -309,6 +316,8 @@ const MainApp: React.FC = () => {
     setActiveTab('ALL');
     setRoutes([]);
     setHasSearched(false);
+    setSearchError(null);
+    setProviderStatus(null);
     setTotalEvaluated(0);
     setConfirmedCount(0);
     setLowestFare(0);
@@ -341,7 +350,10 @@ const MainApp: React.FC = () => {
       }
 
       setIsSearching(true);
-      setSearchStatusText('Scanning 8,566 stations network & querying live IRCTC availability...');
+      setSearchStatusText('Searching direct and one-transfer routes...');
+      setLiveAnnouncement(`Searching trains from ${src.name} to ${dst.name}`);
+      setSearchError(null);
+      setProviderStatus(null);
       setRoutes([]);
       setHasSearched(true);
       setVisibleCount(12);
@@ -370,23 +382,27 @@ const MainApp: React.FC = () => {
         );
 
         if (resp.status === 'success') {
-          setRoutes(resp.routes || []);
+          const found = resp.routes || [];
+          setRoutes(found);
           setTotalEvaluated(resp.total_evaluated || 0);
           setConfirmedCount(resp.total_confirmed || 0);
           setLowestFare(resp.lowest_fare || 0);
+          setProviderStatus(resp.provider ?? null);
 
-          if ((resp.routes || []).length > 0) {
-            showToast(
-              `Found ${resp.routes.length} options (${resp.total_confirmed} with confirmed seats)`,
-              'success'
-            );
-          } else {
-            showToast('No available trains found for this date. Try an adjacent date.', 'info');
-          }
+          setLiveAnnouncement(
+            found.length > 0
+              ? `${found.length} route options found, ${resp.total_confirmed || 0} with available seats.`
+              : 'No trains found for this route and date.'
+          );
+        } else {
+          setSearchError({ kind: 'server', message: 'Unexpected response from the server.' });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Search failure:', err);
-        showToast(err.message || 'Search failed. Please try again.', 'error');
+        const kind: SearchErrorKind = err instanceof SearchError ? err.kind : 'server';
+        const message = err instanceof Error ? err.message : 'Search failed. Please try again.';
+        setSearchError({ kind, message });
+        setLiveAnnouncement(kind === 'provider' ? 'Train data is unavailable right now.' : 'Search failed.');
       } finally {
         setIsSearching(false);
         setSearchStatusText('');
@@ -521,47 +537,49 @@ const MainApp: React.FC = () => {
         className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-zinc-950 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950`}
         style={{ backgroundColor: 'var(--surface-bg)' }}
       >
-        {/* Top Ambient Visualizer Header */}
-        <header className="relative border-b border-zinc-200/80 dark:border-zinc-800/80 glass-card bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40 no-print transition-all">
-          {/* Three.js Ambient Particle Grid Canvas (isolated overflow) */}
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <AmbientRouteCanvas
-              isSearching={isSearching}
-              className="w-full h-full opacity-30 dark:opacity-20 pointer-events-none"
-            />
-          </div>
-
-          <div className="relative max-w-6xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4">
+        {/* Header */}
+        <header
+          className="relative border-b sticky top-0 z-40 no-print backdrop-blur-md"
+          style={{ borderColor: 'var(--warm-border)', backgroundColor: 'color-mix(in srgb, var(--surface-bg) 88%, transparent)' }}
+        >
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-3">
             <div className="flex items-center justify-between gap-3">
-              {/* Brand & Tagline - Doubles as Home Button */}
+              {/* Brand - doubles as Home button */}
               <button
                 type="button"
                 onClick={() => {
                   setActiveMode('OPTIMIZER');
                   handleResetSearch();
                 }}
-                title="Go to Home"
-                className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
+                aria-label="IRCTC Agent home"
+                className="flex items-center gap-2.5 min-w-0 cursor-pointer group"
               >
-                <span className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition group-hover:opacity-90">
-                  <img src="/logo-icon.png" alt="IRCTC AGENT" className="w-full h-full object-contain" />
+                <span
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white transition group-hover:opacity-90"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                  aria-hidden="true"
+                >
+                  <TrainFront className="w-5 h-5" />
                 </span>
-                <div className="flex flex-col min-w-0 text-left">
-                  <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight font-mono text-zinc-950 dark:text-white leading-tight">
-                    IRCTC AGENT
-                  </h1>
-                  <p className="text-[11px] sm:text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium leading-tight truncate">
-                    Book Your Last Available Ticket.
-                  </p>
-                </div>
+                <span className="flex flex-col min-w-0 text-left">
+                  <span className="text-base sm:text-lg font-semibold tracking-tight leading-tight" style={{ color: 'var(--ink)' }}>
+                    IRCTC Agent
+                  </span>
+                  <span className="hidden sm:block text-xs leading-tight truncate" style={{ color: 'var(--muted)' }}>
+                    Journey planning, reinvented.
+                  </span>
+                </span>
               </button>
 
               {/* Navigation Menu Bar */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {/* 8,566 Stations - Desktop only */}
-                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  8,566 STATIONS
+                <span
+                  className="hidden md:inline-flex items-center px-3 py-1 rounded-full border text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ borderColor: 'var(--warm-border)', color: 'var(--muted)' }}
+                  title="Personal experimental project. Not an official IRCTC or Indian Railways service."
+                >
+                  Experimental build
                 </span>
 
                 {/* Reset Search Button in Header */}
@@ -573,7 +591,7 @@ const MainApp: React.FC = () => {
                     className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-900 dark:hover:border-zinc-100 text-xs font-mono font-medium text-zinc-700 dark:text-zinc-300 transition bg-white dark:bg-zinc-900 active:scale-95 flex items-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-                    <span className="hidden sm:inline">Reset</span>
+                    <span className="hidden sm:inline">New search</span>
                   </button>
                 )}
 
@@ -587,7 +605,7 @@ const MainApp: React.FC = () => {
                     className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-900 dark:hover:border-zinc-100 text-zinc-800 dark:text-zinc-200 transition bg-white dark:bg-zinc-900 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs relative z-50"
                   >
                     {isMenuOpen ? <X className="w-4 h-4 text-zinc-700 dark:text-zinc-300" /> : <Menu className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />}
-                    <span className="hidden sm:inline text-xs font-mono font-bold">Settings</span>
+                    <span className="hidden sm:inline text-xs font-semibold">Settings</span>
                   </button>
 
                   {/* Backdrop overlay on mobile */}
@@ -825,6 +843,8 @@ const MainApp: React.FC = () => {
               setJourneyDate={setJourneyDate}
               quota={quota}
               setQuota={setQuota}
+              travelClass={classFilter}
+              setTravelClass={setClassFilter}
               onSubmit={handleSearchSubmit}
               isSearching={isSearching}
             />
@@ -833,23 +853,16 @@ const MainApp: React.FC = () => {
             {/* Search Control Card with Glass Panel (shown once a search has been made, to refine it) */}
             {hasSearched && (
               <div
-                className="glass-card relative overflow-hidden border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 shadow-xl dark:shadow-2xl no-print transition-all ring-1 ring-zinc-950/5 dark:ring-white/10"
-                style={{
-                  backgroundImage: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%)',
-                  backgroundColor: 'var(--surface-bg)',
-                }}
+                className="relative overflow-hidden border rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 shadow-sm no-print"
+                style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--warm-border)' }}
               >
             {/* Focused Search Card Header */}
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800/80">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="font-mono text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-950 dark:text-white truncate">
-                  Get Confirmed seat
+                <span className="text-sm sm:text-base font-semibold truncate" style={{ color: 'var(--ink)' }}>
+                  Refine your journey
                 </span>
               </div>
-              <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
-                8,566 Stations
-              </span>
             </div>
 
             <div className="flex flex-col lg:flex-row gap-5 lg:gap-6">
@@ -960,17 +973,18 @@ const MainApp: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSearching}
-                    className="flex-1 py-3 sm:py-3.5 px-5 sm:px-6 rounded-xl bg-zinc-950 dark:bg-white hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:bg-zinc-400 text-white dark:text-zinc-950 font-mono text-sm sm:text-base font-bold flex items-center justify-center gap-2 transition shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer"
+                    className="flex-1 py-3 sm:py-3.5 px-4 sm:px-5 rounded-xl disabled:opacity-60 text-white text-sm sm:text-base font-semibold whitespace-nowrap flex items-center justify-center gap-2 transition shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer"
+                    style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {isSearching ? (
                       <>
                         <div className="w-4 h-4 border-2 border-white dark:border-zinc-950 border-t-transparent rounded-full animate-spin" />
-                        <span>SEARCHING...</span>
+                        <span>Searching…</span>
                       </>
                     ) : (
                       <>
                         <Search className="w-4 h-4" />
-                        <span>FIND SEATS</span>
+                        <span>Find trains</span>
                       </>
                     )}
                   </button>
@@ -980,7 +994,7 @@ const MainApp: React.FC = () => {
                       type="button"
                       onClick={handleResetSearch}
                       title="Clear search inputs and reset results"
-                      className="py-3 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-900 dark:hover:border-zinc-200 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition active:scale-95 flex items-center gap-1.5 font-mono text-xs font-bold shadow-xs cursor-pointer"
+                      className="lg:hidden py-3 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-zinc-900 dark:hover:border-zinc-200 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition active:scale-95 flex items-center gap-1.5 font-mono text-xs font-bold shadow-xs cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
                       <span className="hidden md:inline">Reset</span>
@@ -1151,9 +1165,60 @@ const MainApp: React.FC = () => {
             />
           )}
 
+          {/* Screen-reader announcements for search progress and results */}
+          <div className="sr-only-live" role="status" aria-live="polite" aria-atomic="true">
+            {liveAnnouncement}
+          </div>
+
+          {/* Data unavailable (provider / network / server) - never shown as "no trains" */}
+          {hasSearched && !isSearching && searchError && (
+            <SearchStatePanel
+              kind={searchError.kind}
+              detail={searchError.kind === 'provider' ? undefined : searchError.message}
+              onRetry={() => executeSearch(fromStation, toStation, journeyDate, quota)}
+            />
+          )}
+
+          {/* Provider answered, but nothing runs on this route/date */}
+          {hasSearched && !isSearching && !searchError && routes.length === 0 && (
+            <SearchStatePanel
+              kind="no-trains"
+              onRetry={() => executeSearch(fromStation, toStation, journeyDate, quota)}
+            />
+          )}
+
           {/* Results Section */}
-          {hasSearched && (
+          {hasSearched && !searchError && (isSearching || routes.length > 0) && (
             <div className="space-y-4">
+              {/* Partial provider outage: results may be incomplete */}
+              {!isSearching && providerStatus?.state === 'partial' && (
+                <div
+                  role="status"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm"
+                  style={{ borderColor: 'var(--warm-border)', backgroundColor: 'var(--card-bg)', color: 'var(--ink)' }}
+                >
+                  <span className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--signal)' }} aria-hidden="true" />
+                    Some lookups did not respond ({providerStatus.failed_lookups} of {providerStatus.lookups}), so these results may be incomplete.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => executeSearch(fromStation, toStation, journeyDate, quota)}
+                    className="self-start sm:self-auto text-sm font-semibold underline underline-offset-2"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {/* Seats exist only as waitlist/RAC: say so plainly */}
+              {!isSearching && routes.length > 0 && confirmedCount === 0 && (
+                <p className="text-sm rounded-xl border px-4 py-3" style={{ borderColor: 'var(--warm-border)', color: 'var(--muted)', backgroundColor: 'var(--card-bg)' }}>
+                  Trains run on this route, but none returned confirmed availability for {quota} quota. Options below are waitlist, RAC or unknown status.
+                </p>
+              )}
+
               {/* Results Header Summary Bar */}
               <div className="glass-card bg-white/85 dark:bg-zinc-900/85 border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1183,6 +1248,19 @@ const MainApp: React.FC = () => {
                       {confirmedCount} available
                     </span>
                   </div>
+                  {providerStatus?.data_as_of && (
+                    <>
+                      <div className="h-6 w-px bg-zinc-200 dark:border-zinc-800 hidden sm:block" />
+                      <div>
+                        <span className="text-[10px] font-mono uppercase text-zinc-400 dark:text-zinc-500 block font-bold">
+                          Availability as of
+                        </span>
+                        <span className="text-sm font-semibold" style={{ color: 'var(--ink)' }} title="Time of the oldest availability lookup used in these results">
+                          {new Date(providerStatus.data_as_of).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: use12Hour })}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   {lowestFare > 0 && (
                     <>
                       <div className="h-6 w-px bg-zinc-200 dark:border-zinc-800 hidden sm:block" />
@@ -1381,12 +1459,11 @@ const MainApp: React.FC = () => {
               ) : !isSearching ? (
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-12 text-center space-y-3">
                   <AlertCircle className="w-8 h-8 text-zinc-400 mx-auto" />
-                  <h3 className="text-base font-mono font-bold text-zinc-900 dark:text-white">
-                    No matching route options found
+                  <h3 className="text-base font-semibold" style={{ color: 'var(--ink)' }}>
+                    No results match your filters
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                    Try switching filters (e.g. choose "All Classes" or reset the transfer hub filter),
-                    or pick an adjacent travel date from the matrix above.
+                  <p className="text-sm max-w-md mx-auto" style={{ color: 'var(--muted)' }}>
+                    {routes.length} options were found, but the current filters hide all of them.
                   </p>
                   <button
                     type="button"
@@ -1402,7 +1479,7 @@ const MainApp: React.FC = () => {
                     }}
                     className="px-3.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-xs font-mono font-bold text-zinc-800 dark:text-zinc-200 transition"
                   >
-                    Reset All Filters
+                    Clear filters
                   </button>
                 </div>
               ) : (
@@ -1428,8 +1505,8 @@ const MainApp: React.FC = () => {
 
           {/* Realistic 3D Interactive Moving Train Visualizer (before search or after reset) - Hidden on mobile screens */}
           {!hasSearched && (
-            <div className="hidden md:block max-w-4xl mx-auto w-full space-y-4 animate-slide-up">
-              <InteractiveTrainCanvas isDark={isDark} />
+            <div className="hidden md:block max-w-4xl mx-auto w-full space-y-4">
+              <LazyTrainScene isDark={isDark} />
             </div>
           )}
         </main>
@@ -1548,7 +1625,7 @@ const MainApp: React.FC = () => {
                   </span>
                   <p>
                     <strong>Same-Train Split Trick:</strong> When end-to-end tickets are waitlisted, discovers intermediate
-                    station split tickets on the <em>exact same train</em>, letting you travel on the same physical seat without changing trains!
+                    station split tickets on the <em>exact same train</em>. You may need to change seats or coaches at the split station.
                   </p>
                 </div>
 
@@ -1557,8 +1634,8 @@ const MainApp: React.FC = () => {
                     03
                   </span>
                   <p>
-                    <strong>Alternate Boarding Lifehack:</strong> Books from the train's originating terminal where General Quota
-                    is abundantly confirmed, while officially boarding at your local station with zero penalty.
+                    <strong>Alternate Boarding Point:</strong> Checks whether seats show as available from an earlier station on the
+                    same train, which you can book and then change the boarding point to your own station under IRCTC rules.
                   </p>
                 </div>
 
@@ -1567,8 +1644,8 @@ const MainApp: React.FC = () => {
                     04
                   </span>
                   <p>
-                    <strong>Corridor Geometry & Safety:</strong> Evaluates comfortable 1-transfer connections across junction hubs
-                    with cross-terminal taxi buffer calculation and 5-day availability comparison.
+                    <strong>One-Transfer Routes:</strong> Pairs trains through junction hubs using scheduled timetable times. The
+                    connection buffer is based on the timetable only; late running can shorten it, so a connection is never guaranteed.
                   </p>
                 </div>
               </div>
@@ -1588,11 +1665,11 @@ const MainApp: React.FC = () => {
 
         {/* Footer (Rendered only on Direct Optimizer / Seat-Hop Finder modes, hidden in Agent Chat full screen) */}
         {(activeMode === 'OPTIMIZER' || activeMode === 'VACANCY') && (
-          <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 py-6 mt-12 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400 no-print">
+          <footer className="border-t py-6 mt-12 text-center text-xs no-print" style={{ borderColor: 'var(--warm-border)', color: 'var(--muted)' }}>
             <div className="max-w-6xl mx-auto px-4 space-y-3">
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-zinc-900 dark:text-white">IRCTC AGENT</span>
+                  <span className="font-semibold" style={{ color: 'var(--ink)' }}>IRCTC Agent</span>
                   <span>&bull;</span>
                   <span>v2.0</span>
                   <span>&bull;</span>
@@ -1611,7 +1688,7 @@ const MainApp: React.FC = () => {
                   </a>
                 </div>
               </div>
-              <p className="text-[11px] text-zinc-400 dark:text-zinc-600 max-w-2xl mx-auto">
+              <p className="text-[11px] max-w-2xl mx-auto" style={{ color: 'var(--muted)' }}>
                 IRCTC AGENT is an independent, experimental personal project. It is not affiliated with, endorsed by, or an official
                 service of Indian Railways or IRCTC. Always verify booking details on the official IRCTC portal.
               </p>

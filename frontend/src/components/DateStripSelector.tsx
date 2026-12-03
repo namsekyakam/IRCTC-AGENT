@@ -119,7 +119,11 @@ export const DateStripSelector: React.FC<DateStripSelectorProps> = ({
                   </span>
                 ) : (
                   <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
-                    WL / Alternate
+                    {item.data_available === false
+                      ? 'Data unavailable'
+                      : item.total_direct_trains === 0
+                      ? 'No direct trains'
+                      : 'Waitlist / closed'}
                   </span>
                 )}
               </div>

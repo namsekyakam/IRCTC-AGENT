@@ -8,3 +8,14 @@ export const IRCTC_QUOTAS = [
   { code: 'FT', label: 'Foreign Tourist (FT)', desc: '365 days advance for international visitors' },
   { code: 'DF', label: 'Defence Quota (DF)', desc: 'Armed forces military warrant' },
 ];
+
+export const TRAVEL_CLASSES = [
+  { code: 'ALL', label: 'All classes' },
+  { code: '1A', label: 'AC First (1A)' },
+  { code: '2A', label: 'AC 2 Tier (2A)' },
+  { code: '3A', label: 'AC 3 Tier (3A)' },
+  { code: '3E', label: 'AC 3 Economy (3E)' },
+  { code: 'CC', label: 'AC Chair Car (CC)' },
+  { code: 'SL', label: 'Sleeper (SL)' },
+  { code: '2S', label: 'Second Sitting (2S)' },
+];

@@ -816,11 +816,22 @@ export const InteractiveTrainCanvas: React.FC<InteractiveTrainCanvasProps> = ({
     let distantTreesOffset = 0;
     const worldSpeed = 145 * 0.48; // Constant smooth cruise speed
 
+    // Pause the render loop entirely while the scene is scrolled offscreen or the tab is hidden.
+    let isOnScreen = true;
+    const visibilityObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(([entry]) => {
+            isOnScreen = entry.isIntersecting;
+            if (isOnScreen) clock.getDelta(); // drop the time spent paused so nothing jumps
+          })
+        : null;
+    visibilityObserver?.observe(mount);
+
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
 
-      // Skip render calculations when canvas container is hidden (e.g. on mobile screens)
-      if (!mount || mount.clientWidth === 0 || mount.clientHeight === 0) {
+      // Skip render calculations when canvas container is hidden, offscreen, or the tab is in the background
+      if (!mount || !isOnScreen || document.hidden || mount.clientWidth === 0 || mount.clientHeight === 0) {
         return;
       }
 
@@ -916,6 +927,7 @@ export const InteractiveTrainCanvas: React.FC<InteractiveTrainCanvasProps> = ({
 
     return () => {
       cancelAnimationFrame(animationFrameId);
+      visibilityObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
       mount.removeEventListener('mousemove', handleMouseMove);
       renderer.dispose();

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRightLeft, Search, Train, Zap, ShieldCheck } from 'lucide-react';
 import { StationInput } from './StationInput';
-import { IRCTC_QUOTAS } from '../constants';
+import { IRCTC_QUOTAS, TRAVEL_CLASSES } from '../constants';
 import type { StationItem } from '../types';
 
 const TODAY_ISO = new Date().toISOString().split('T')[0];
@@ -16,6 +16,8 @@ interface HeroSectionProps {
   setJourneyDate: (d: string) => void;
   quota: string;
   setQuota: (q: string) => void;
+  travelClass: string;
+  setTravelClass: (c: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   isSearching: boolean;
 }
@@ -30,13 +32,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   setJourneyDate,
   quota,
   setQuota,
+  travelClass,
+  setTravelClass,
   onSubmit,
   isSearching,
 }) => {
   return (
     <section className="relative w-full no-print">
       {/* Cinematic Hero Image */}
-      <div className="relative h-[420px] sm:h-[480px] lg:h-[560px] w-full overflow-hidden">
+      <div className="relative h-[300px] sm:h-[480px] lg:h-[560px] w-full overflow-hidden">
         <img
           src="/hero-train.jpg"
           alt="An Indian passenger train crossing a bridge over a river valley at sunset"
@@ -51,7 +55,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           }}
         />
 
-        <div className="relative h-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col justify-center pb-24 sm:pb-28">
+        <div className="relative h-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col justify-end sm:justify-center pb-8 sm:pb-28">
           <h1 className="text-[34px] sm:text-5xl lg:text-[60px] font-bold tracking-tight text-white leading-[1.05] max-w-xl drop-shadow-sm">
             Find your way across India.
           </h1>
@@ -62,9 +66,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       </div>
 
       {/* Translucent Search Surface anchored at hero's lower edge */}
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 -mt-16 sm:-mt-20">
+      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 mt-4 sm:-mt-20">
         <form
           onSubmit={onSubmit}
+          aria-label="Journey search"
           className="rounded-[22px] sm:rounded-[26px] border border-[var(--warm-border)] bg-white/92 dark:bg-zinc-900/92 backdrop-blur-md shadow-xl p-4 sm:p-6 space-y-3 sm:space-y-4"
         >
           <div className="grid grid-cols-1 md:grid-cols-11 gap-2.5 items-end">
@@ -81,7 +86,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={handleSwap}
-                title="Swap Origin and Destination"
+                title="Swap origin and destination"
+                aria-label="Swap origin and destination"
                 className="p-2.5 sm:p-3 rounded-full border border-[var(--warm-border)] hover:border-current bg-white dark:bg-zinc-800 transition active:scale-90 shadow-sm flex items-center justify-center cursor-pointer"
                 style={{ color: 'var(--accent)' }}
               >
@@ -99,12 +105,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
+              <label htmlFor="hero-date" className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
                 Date
               </label>
               <input
+                id="hero-date"
                 type="date"
                 value={journeyDate}
                 min={TODAY_ISO}
@@ -114,10 +121,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               />
             </div>
             <div className="col-span-1">
-              <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
+              <label htmlFor="hero-quota" className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
                 Quota
               </label>
               <select
+                id="hero-quota"
                 value={quota}
                 onChange={e => setQuota(e.target.value)}
                 className="w-full px-2.5 py-3 bg-white dark:bg-zinc-950 border border-[var(--warm-border)] rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 transition shadow-xs"
@@ -126,6 +134,24 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 {IRCTC_QUOTAS.map(q => (
                   <option key={q.code} value={q.code}>
                     {q.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-1">
+              <label htmlFor="hero-class" className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--muted)' }}>
+                Class
+              </label>
+              <select
+                id="hero-class"
+                value={travelClass}
+                onChange={e => setTravelClass(e.target.value)}
+                className="w-full px-2.5 py-3 bg-white dark:bg-zinc-950 border border-[var(--warm-border)] rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 transition shadow-xs"
+                style={{ color: 'var(--ink)', ['--tw-ring-color' as any]: 'var(--accent)' }}
+              >
+                {TRAVEL_CLASSES.map(c => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
                   </option>
                 ))}
               </select>

@@ -3,6 +3,8 @@ import { AlertCircle, RotateCcw } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
+  /** Rendered instead of the full-page error screen, for non-critical sections. */
+  fallback?: ReactNode;
 }
 
 interface State {
@@ -32,6 +34,9 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public render() {
+    if (this.state.hasError && this.props.fallback !== undefined) {
+      return this.props.fallback;
+    }
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4">

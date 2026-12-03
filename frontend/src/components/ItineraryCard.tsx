@@ -423,6 +423,9 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
                 <Clock className="w-3 h-3" />
                 Layover: {itinerary.layover_str}
               </span>
+              <p className="max-w-xs text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                Connection buffer from the timetable: arrives {leg1.to} at {fmt(leg1.arr_time_only || leg1.arrival.split(' ').pop() || '')}, next train leaves {leg2!.from} at {fmt(leg2!.dep_time_only || leg2!.departure.split(' ').pop() || '')}. Late running can shorten it; the connection is not guaranteed.
+              </p>
               {itinerary.inter_station_transfer && (
                 <div className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400 pt-1 text-[11px]">
                   <Car className="w-3.5 h-3.5 text-zinc-500" />

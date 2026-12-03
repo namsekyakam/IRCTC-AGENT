@@ -63,11 +63,11 @@ function resolveAccent(idOrHex: string): { value: string; hover: string } {
   return { value: ACCENT_PRESETS[0].value, hover: ACCENT_PRESETS[0].hover };
 }
 
-const THEME_PRESETS: Record<UiThemeId, { bg: string; dark: boolean; accent: string; ink: string; muted: string; border: string; success: string }> = {
-  cinematic: { bg: '#F7F3ED', dark: false, accent: 'indigo', ink: '#20232B', muted: '#686F7A', border: '#E5DED4', success: '#315846' },
-  classic: { bg: '#f8fafc', dark: false, accent: 'orange', ink: '#09090b', muted: '#71717a', border: '#e4e4e7', success: '#15803d' },
-  midnight: { bg: '#050509', dark: true, accent: 'blue', ink: '#f4f4f5', muted: '#a1a1aa', border: '#27272a', success: '#22c55e' },
-  sunrise: { bg: '#fff7ed', dark: false, accent: 'red', ink: '#431407', muted: '#9a6a52', border: '#fed7aa', success: '#15803d' },
+const THEME_PRESETS: Record<UiThemeId, { bg: string; card: string; dark: boolean; accent: string; ink: string; muted: string; border: string; success: string; signal: string }> = {
+  cinematic: { bg: '#F7F3ED', card: '#FFFDF9', dark: false, accent: 'indigo', ink: '#20232B', muted: '#686F7A', border: '#E5DED4', success: '#315846', signal: '#B7700A' },
+  classic: { bg: '#f8fafc', card: '#ffffff', dark: false, accent: 'orange', ink: '#09090b', muted: '#71717a', border: '#e4e4e7', success: '#15803d', signal: '#b45309' },
+  midnight: { bg: '#050509', card: '#111114', dark: true, accent: 'blue', ink: '#f4f4f5', muted: '#a1a1aa', border: '#27272a', success: '#22c55e', signal: '#F5A623' },
+  sunrise: { bg: '#fff7ed', card: '#fffbf5', dark: false, accent: 'red', ink: '#431407', muted: '#9a6a52', border: '#fed7aa', success: '#15803d', signal: '#b45309' },
 };
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -101,7 +101,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (metaTheme) metaTheme.setAttribute('content', '#09090b');
     } else {
       root.classList.remove('dark');
-      if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
+      if (metaTheme) metaTheme.setAttribute('content', '#F7F3ED');
     }
     localStorage.setItem('irctc_theme', theme);
   }, [theme]);
@@ -122,6 +122,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--muted', preset.muted);
     root.style.setProperty('--warm-border', preset.border);
     root.style.setProperty('--success', preset.success);
+    root.style.setProperty('--card-bg', preset.card);
+    root.style.setProperty('--signal', preset.signal);
     localStorage.setItem('irctc_ui_theme', uiTheme);
   }, [uiTheme]);
 

@@ -72,7 +72,29 @@ export interface SearchResponse {
   total_evaluated: number;
   total_confirmed: number;
   lowest_fare: number;
+  /** How complete/fresh the upstream availability data is. Absent on older backends. */
+  provider?: ProviderStatus;
   routes: RouteItinerary[];
+}
+
+export interface ProviderStatus {
+  state: 'ok' | 'partial' | 'unavailable';
+  lookups: number;
+  failed_lookups: number;
+  /** ISO timestamp of the oldest availability lookup used, or null when unknown. */
+  data_as_of: string | null;
+}
+
+export type SearchErrorKind = 'provider' | 'network' | 'server';
+
+/** Search failure that keeps "data unavailable" distinct from "no trains". */
+export class SearchError extends Error {
+  kind: SearchErrorKind;
+  constructor(kind: SearchErrorKind, message: string) {
+    super(message);
+    this.name = 'SearchError';
+    this.kind = kind;
+  }
 }
 
 export async function searchRoutesREST(
@@ -92,10 +114,18 @@ export async function searchRoutesREST(
     params.set('class', preferredClass);
   }
 
-  const res = await fetch(`${getApiBaseUrl()}/api/search?${params.toString()}`);
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/search?${params.toString()}`);
+  } catch {
+    throw new SearchError('network', 'Could not reach the IRCTC Agent server. Check your connection and retry.');
+  }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: 'Search request failed' }));
-    throw new Error(err.message || 'Search failed');
+    const err = await res.json().catch(() => ({} as { status?: string; message?: string }));
+    if (err.status === 'provider_error') {
+      throw new SearchError('provider', err.message || 'The train data provider is unavailable right now.');
+    }
+    throw new SearchError('server', err.message || `Search failed (HTTP ${res.status}).`);
   }
   return res.json();
 }

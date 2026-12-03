@@ -146,6 +146,8 @@ export interface MultiDateItem {
   confirmed_trains: number;
   rac_trains: number;
   status_label: string;
+  /** false when the provider could not be reached for this date (status unknown). */
+  data_available?: boolean;
   lowest_fare: number;
 }
 

@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { X, Search, Clock, UtensilsCrossed, Star, Map as MapIcon, Radio, List } from 'lucide-react';
 import { getTrainSchedule } from '../services/api';
 import type { TrainScheduleResponse } from '../types';
-import { StationMapView } from './StationMapView';
+// Leaflet is only needed when the map tab is opened, so load it on demand.
+const StationMapView = lazy(() => import('./StationMapView').then(m => ({ default: m.StationMapView })));
 import { LiveStatusView } from './LiveStatusView';
 
 interface TrainScheduleModalProps {
@@ -157,7 +158,9 @@ export const TrainScheduleModal: React.FC<TrainScheduleModalProps> = ({
                 <div className="w-6 h-6 border-2 border-zinc-950 dark:border-white border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <StationMapView stops={schedule?.stops || []} boardingCode={boardingCode} alightingCode={alightingCode} />
+              <Suspense fallback={<div className="h-64 rounded-xl bg-zinc-100 dark:bg-zinc-800 animate-pulse" />}>
+                <StationMapView stops={schedule?.stops || []} boardingCode={boardingCode} alightingCode={alightingCode} />
+              </Suspense>
             )
           ) : isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">

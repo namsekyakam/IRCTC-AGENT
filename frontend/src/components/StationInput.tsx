@@ -148,7 +148,7 @@ export const StationInput: React.FC<StationInputProps> = ({
       </div>
 
       {isOpen && suggestions.length > 0 && (
-        <div className="absolute z-50 left-0 right-0 mt-1.5 glass-card bg-white/95 dark:bg-zinc-900/95 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-2xl max-h-64 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800/80">
+        <div className="absolute z-50 left-0 right-0 mt-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-2xl max-h-64 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800/80">
           {suggestions.map((stn) => (
             <button
               key={stn.code}

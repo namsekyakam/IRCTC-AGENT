@@ -488,6 +488,51 @@ async def search_trains_by_name_or_number(q: str = Query("", description="Train 
         return []
 
 
+def _first(d: dict, *keys):
+    """First non-empty value among the given keys."""
+    for k in keys:
+        v = d.get(k)
+        if v not in (None, "", [], {}):
+            return v
+    return None
+
+
+def _normalize_pnr_passengers(raw: dict) -> list:
+    """
+    ConfirmTkt returns passengers as a list of objects (field names vary a little between
+    responses). Turn them into a flat, predictable list so the frontend never has to render
+    a raw object. Values are passed through as received; nothing is guessed.
+    """
+    items = _first(raw, "PassengerStatus", "PassengerStatusList", "passengerList")
+    if isinstance(items, str):
+        return [{"number": 1, "booking_status": None, "current_status": items, "coach": None, "berth": None, "prediction": None}]
+    if not isinstance(items, list):
+        return []
+    out = []
+    for i, p in enumerate(items, start=1):
+        if not isinstance(p, dict):
+            out.append({"number": i, "booking_status": None, "current_status": str(p), "coach": None, "berth": None, "prediction": None})
+            continue
+        out.append({
+            "number": _first(p, "Number", "PassengerNo", "passengerSerialNumber") or i,
+            "booking_status": _first(p, "BookingStatusNew", "BookingStatus", "bookingStatusDetails"),
+            "current_status": _first(p, "CurrentStatusNew", "CurrentStatus", "currentStatusDetails"),
+            "coach": _first(p, "CurrentCoachId", "Coach", "BookingCoachId"),
+            "berth": _first(p, "CurrentBerthNo", "Berth", "BookingBerthNo"),
+            "prediction": _first(p, "ConfirmTktStatus", "Prediction"),
+        })
+    return out
+
+
+def _friendly_pnr_error(msg: str) -> str:
+    low = (msg or "").lower()
+    if "flushed" in low or "not yet generated" in low:
+        return "This PNR wasn't found. It may be mistyped, not generated yet, or too old (Indian Railways removes PNRs some time after the journey)."
+    if "invalid" in low:
+        return "This PNR number isn't valid. Check the 10 digits on your ticket."
+    return msg or "PNR not found"
+
+
 @app.get("/api/pnr/{pnr}")
 async def get_pnr_status(pnr: str):
     """Looks up PNR status: train, journey, boarding point, chart status, and passenger status."""
@@ -498,30 +543,43 @@ async def get_pnr_status(pnr: str):
     try:
         ct = _get_ct_instance()
         raw = await ct.pnr_info(int(clean_pnr))
-        if not raw or raw.get("Error"):
-            return JSONResponse(status_code=404, content={"error": raw.get("Error") or "PNR not found"})
-
-        return {
-            "pnr": clean_pnr,
-            "train_no": raw.get("TrainNo"),
-            "train_name": raw.get("TrainName"),
-            "doj": raw.get("Doj"),
-            "from_station": raw.get("From"),
-            "to_station": raw.get("To"),
-            "boarding_point": raw.get("BoardingPoint") or raw.get("BoardingStationName"),
-            "travel_class": raw.get("Class"),
-            "chart_prepared": bool(raw.get("ChartPrepared")),
-            "passenger_count": raw.get("PassengerCount"),
-            "passenger_status": raw.get("PassengerStatus"),
-            "departure_time": raw.get("DepartureTime"),
-            "arrival_time": raw.get("ArrivalTime"),
-            "platform": raw.get("ExpectedPlatformNo"),
-            "booking_fare": raw.get("BookingFare"),
-            "ticket_fare": raw.get("TicketFare"),
-        }
     except Exception as e:
         logger.exception("PNR lookup error")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        return JSONResponse(
+            status_code=502,
+            content={"error": "The PNR service didn't respond. Please try again in a minute.", "detail": str(e)[:200]},
+        )
+
+    if not isinstance(raw, dict) or not raw:
+        return JSONResponse(status_code=502, content={"error": "The PNR service returned an empty answer. Please try again in a minute."})
+    if raw.get("Error"):
+        return JSONResponse(status_code=404, content={"error": _friendly_pnr_error(str(raw.get("Error")))})
+
+    passengers = _normalize_pnr_passengers(raw)
+    if not raw.get("TrainNo") and not passengers:
+        return JSONResponse(status_code=404, content={"error": "No details were returned for this PNR."})
+
+    return {
+        "pnr": clean_pnr,
+        "train_no": raw.get("TrainNo"),
+        "train_name": raw.get("TrainName"),
+        "doj": raw.get("Doj") or raw.get("DateOfJourney"),
+        "from_station": raw.get("From") or raw.get("SourceDoj"),
+        "to_station": raw.get("To"),
+        "boarding_point": raw.get("BoardingPoint") or raw.get("BoardingStationName"),
+        "reservation_upto": raw.get("ReservationUpto") or raw.get("ReservationUptoName"),
+        "travel_class": raw.get("Class"),
+        "quota": raw.get("Quota"),
+        "chart_prepared": bool(raw.get("ChartPrepared")),
+        "passenger_count": raw.get("PassengerCount") or len(passengers) or None,
+        "passengers": passengers,
+        "departure_time": raw.get("DepartureTime"),
+        "arrival_time": raw.get("ArrivalTime"),
+        "platform": raw.get("ExpectedPlatformNo"),
+        "booking_fare": raw.get("BookingFare"),
+        "ticket_fare": raw.get("TicketFare"),
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @app.get("/api/vacancy-finder")

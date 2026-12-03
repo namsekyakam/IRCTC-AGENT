@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle, ChevronDown, Check } from 'lucide-react';
+import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle, ChevronDown, BadgeCheck, Sparkles, TrainFront, ArrowRightLeft, Layers } from 'lucide-react';
 import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
 import { getMultiDateAvailability, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
@@ -7,8 +7,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
 import { ResultCard } from './ResultCard';
 import type { ResultCardHandlers } from './ResultCard';
-import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
-import type { ResultFilters } from './FiltersPanel';
+import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters, applyFilters, activeFilterChips } from './FiltersPanel';
+import type { ResultFilters, JourneyType } from './FiltersPanel';
 import {
   classLabel,
   depSortKey,
@@ -25,7 +25,7 @@ import {
   hasConfirmedSeats,
 } from './resultUtils';
 
-type RouteView = 'BEST' | 'CONFIRMED' | 'DIRECT' | 'CHANGE';
+type RouteView = 'BEST' | 'CONFIRMED';
 type SortKey = 'SCORE' | 'DEPARTURE' | 'DURATION' | 'FARE';
 
 const STALE_AFTER_MIN = 15;
@@ -135,7 +135,7 @@ const DateSelector: React.FC<{
               </span>
               <span className={`block text-[17px] font-semibold ${isSel ? 'text-[var(--rw-primary)]' : 'text-[var(--rw-text)]'}`}>{formatDayMonth(iso)}</span>
               {text && (
-                <span className="block text-[11px] text-[var(--rw-muted)] mt-0.5 truncate">
+                <span className="block text-[11px] leading-snug text-[var(--rw-muted)] mt-0.5">
                   {text}
                   {sum && sum.lowest_fare > 0 ? ` · from ₹${sum.lowest_fare.toLocaleString('en-IN')}` : ''}
                 </span>
@@ -237,7 +237,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
 
   const [view, setView] = useState<RouteView>('BEST');
   const [sortBy, setSortBy] = useState<SortKey>('SCORE');
-  const [filters, setFilters] = useState<ResultFilters>({ ...DEFAULT_FILTERS, travelClass: searchClass });
+  const [filters, setFilters] = useState<ResultFilters>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -295,11 +295,6 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     [rawRoutes, journeyDate, stationNames]
   );
 
-  // Keep the class filter in step with the class chosen in the search.
-  useEffect(() => {
-    setFilters((f) => ({ ...f, travelClass: searchClass }));
-  }, [searchClass]);
-
   // New results: clear selections that refer to old options.
   useEffect(() => {
     setCompareIds([]);
@@ -326,50 +321,24 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     return Array.from(m, ([code, name]) => ({ code, name }));
   }, [routes]);
 
-  // Apply panel filters (everything except the Direct / 1 change view).
-  const filtered = useMemo(() => {
-    const f = filters;
-    const q = f.trainText.toLowerCase().trim();
-    return routes.filter((it) => {
-      if (!f.includeTicketTricks && it.lifehack_type) return false;
-      if (f.onlyAvailable && it.booking_confidence !== 'CONFIRMED') return false;
-      if (f.category !== 'ALL') {
-        const ok = it.primary_category === f.category || it.legs.some((l) => l.category?.category === f.category);
-        if (!ok) return false;
-      }
-      if (f.hub !== 'ALL' && it.hub !== f.hub) return false;
-      if (f.sameStationOnly && it.inter_station_transfer) return false;
-      if (f.minLayoverMinutes > 0 && it.type === '1_TRANSFER' && it.layover_minutes < f.minLayoverMinutes) return false;
-      if (f.travelClass !== 'ALL' && !it.legs.every((l) => Object.keys(l.seats || {}).includes(f.travelClass))) return false;
-      if (f.maxDurationHours > 0 && (!it.total_duration_minutes || it.total_duration_minutes > f.maxDurationHours * 60)) return false;
-      if (f.maxFare > 0 && (!(it.best_fare > 0) || it.best_fare > f.maxFare)) return false;
-      if (f.departure !== 'ALL' && it.legs[0]) {
-        const hour = parseInt(legDep(it.legs[0]).split(':')[0], 10);
-        if (!Number.isNaN(hour)) {
-          if (f.departure === 'MORNING' && (hour < 4 || hour >= 12)) return false;
-          if (f.departure === 'AFTERNOON' && (hour < 12 || hour >= 17)) return false;
-          if (f.departure === 'NIGHT' && hour < 17 && hour >= 4) return false;
-        }
-      }
-      if (q && !it.legs.some((l) => l.train_no.toLowerCase().includes(q) || l.train_name.toLowerCase().includes(q))) return false;
-      return true;
-    });
+  // Every filter, including the journey type toggle.
+  const filtered = useMemo(() => applyFilters(routes, filters), [routes, filters]);
+  // Counts for the journey type toggle ignore the toggle itself.
+  const typeCounts = useMemo(() => {
+    const base = applyFilters(routes, { ...filters, journeyType: 'ALL' });
+    return { ALL: base.length, DIRECT: base.filter((r) => !isChange(r)).length, CHANGE: base.filter(isChange).length };
   }, [routes, filters]);
 
   const counts = useMemo(
     () => ({
       BEST: filtered.length,
       CONFIRMED: filtered.filter(hasConfirmedSeats).length,
-      DIRECT: filtered.filter((r) => !isChange(r)).length,
-      CHANGE: filtered.filter(isChange).length,
     }),
     [filtered]
   );
 
   const shown = useMemo(() => {
-    const list = filtered.filter((r) =>
-      view === 'DIRECT' ? !isChange(r) : view === 'CHANGE' ? isChange(r) : view === 'CONFIRMED' ? hasConfirmedSeats(r) : true
-    );
+    const list = view === 'CONFIRMED' ? filtered.filter(hasConfirmedSeats) : filtered;
     const sorted = [...list];
     sorted.sort((a, b) => {
       if (sortBy === 'DURATION') return (a.total_duration_minutes || 1e9) - (b.total_duration_minutes || 1e9);
@@ -380,7 +349,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     return sorted;
   }, [filtered, view, sortBy]);
 
-  const activeFilterCount = countActiveFilters(filters, searchClass);
+  const activeFilterCount = countActiveFilters(filters);
+  const filterChips = activeFilterChips(filters, hubs);
+  const setJourneyType = (j: JourneyType) => setFilters((f) => ({ ...f, journeyType: j }));
   const compareItems = compareIds.map((id) => routes.find((r) => r.id === id)).filter(Boolean) as RouteItinerary[];
 
   const toggleCompare = useCallback((id: string) => {
@@ -394,37 +365,62 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const quotaName = IRCTC_QUOTAS.find((q) => q.code === quota)?.label.replace(/\s*\(.*\)$/, '') || quota;
   const routeLine = `${fromStation?.name || fromStation?.code || ''} → ${toStation?.name || toStation?.code || ''}`;
 
-  const segBtn = (id: RouteView, label: string) => (
-    <button
-      key={id}
-      type="button"
-      aria-pressed={view === id}
-      onClick={() => setView(id)}
-      className={`shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors inline-flex items-center gap-1.5 ${
-        id === 'CONFIRMED'
-          ? view === id
-            ? 'bg-[var(--rw-green)] border-[var(--rw-green)] text-white font-semibold'
-            : 'bg-[var(--rw-green-soft)] border-[var(--rw-green-border)] text-[var(--rw-green)] font-semibold hover:border-[var(--rw-green)]'
-          : view === id
-          ? 'bg-[var(--rw-primary)] border-[var(--rw-primary)] text-white font-semibold'
-          : 'bg-[var(--rw-card)] border-[var(--rw-border)] text-[var(--rw-text)] hover:border-[var(--rw-primary)]'
-      }`}
-    >
-      {id === 'CONFIRMED' && <Check className="w-4 h-4" aria-hidden="true" />}
-      {label} · {isSearching ? '…' : counts[id]}
-    </button>
-  );
+  const segBtn = (id: RouteView, label: string) => {
+    const on = view === id;
+    const green = id === 'CONFIRMED';
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-pressed={on}
+        onClick={() => setView(id)}
+        className={`shrink-0 h-9 px-3.5 rounded-full text-[14px] transition-colors inline-flex items-center gap-1.5 ${
+          on
+            ? green
+              ? 'rw-confirmed-badge font-semibold'
+              : 'bg-[var(--rw-primary)] text-white font-semibold shadow-sm'
+            : green
+            ? 'text-[var(--rw-green)] font-semibold hover:bg-[var(--rw-green-soft)]'
+            : 'text-[var(--rw-text)] hover:bg-[var(--rw-bg)]'
+        }`}
+      >
+        {green ? <BadgeCheck className="w-4 h-4" aria-hidden="true" /> : <Sparkles className="w-4 h-4" aria-hidden="true" />}
+        {label}
+        <span className={`text-[12px] tabular-nums ${on ? 'opacity-90' : 'text-[var(--rw-muted)]'}`}>{isSearching ? '…' : counts[id]}</span>
+      </button>
+    );
+  };
+
+  const typeBtn = (id: JourneyType, label: string, icon: React.ReactNode) => {
+    const on = filters.journeyType === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        onClick={() => setJourneyType(id)}
+        className={`shrink-0 h-9 px-3 rounded-full text-[14px] transition-colors inline-flex items-center gap-1.5 ${
+          on ? 'bg-[var(--rw-card)] text-[var(--rw-primary)] font-semibold shadow-[0_1px_4px_rgba(27,41,66,0.14)]' : 'text-[var(--rw-text)] hover:bg-[var(--rw-card)]/60'
+        }`}
+      >
+        {icon}
+        {label}
+        <span className="text-[12px] tabular-nums text-[var(--rw-muted)]">{isSearching ? '…' : typeCounts[id]}</span>
+      </button>
+    );
+  };
 
   const summaryField = ({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) => (
     <div className={`min-w-0 ${className}`}>
       <span className="block text-[11px] font-medium uppercase tracking-wide text-[var(--rw-muted)] mb-1">{label}</span>
-      <span className="block text-[15px] sm:text-[16px] font-medium text-[var(--rw-text)] truncate">{children}</span>
+      <span className="block text-[15px] sm:text-[16px] font-medium text-[var(--rw-text)] break-words leading-snug">{children}</span>
     </div>
   );
 
   const station = ({ s }: { s: StationItem | null }) => (
-    <span className="flex items-center gap-2 min-w-0">
-      <span className="truncate font-semibold">{s?.name || 'Not set'}</span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+      <span className="break-words font-semibold">{s?.name || 'Not set'}</span>
       {s?.code && (
         <span className="shrink-0 text-[12px] font-medium px-2 py-0.5 rounded-full bg-[var(--rw-chip)] text-[var(--rw-muted)]">{s.code}</span>
       )}
@@ -447,11 +443,11 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           className="w-full text-left flex items-center justify-between gap-3 md:hidden"
         >
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold text-[var(--rw-text)] truncate">
+            <p className="text-[15px] font-semibold text-[var(--rw-text)] break-words leading-snug">
               {fromStation?.code} <ArrowRight className="inline w-3.5 h-3.5 mx-0.5 text-[var(--rw-primary)]" aria-label="to" /> {toStation?.code}
               <span className="font-normal text-[var(--rw-muted)]"> · {routeLine}</span>
             </p>
-            <p className="text-[13px] text-[var(--rw-muted)] truncate">
+            <p className="text-[13px] text-[var(--rw-muted)] break-words mt-0.5">
               {formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
             </p>
           </div>
@@ -539,44 +535,78 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         />
       )}
 
-      {/* 5. Route controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-5 mb-4">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Route type">
-          {segBtn('BEST', 'Best options')}
-          {segBtn('CONFIRMED', 'Confirmed')}
-          {segBtn('DIRECT', 'Direct')}
-          {segBtn('CHANGE', '1 change')}
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen(true)}
-            aria-haspopup="dialog"
-            className="rw-btn-secondary h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 shrink-0"
-          >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            Filters
-            {activeFilterCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[var(--rw-primary)] text-white text-[11px]">
-                {activeFilterCount}
-                <span className="sr-only"> active</span>
-              </span>
-            )}
-          </button>
-          <label className="flex-1 md:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
-            <span className="text-[13px] text-[var(--rw-muted)] shrink-0">Sort by</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="flex-1 min-w-0 bg-transparent text-[14px] font-medium text-[var(--rw-text)] focus:outline-none"
+      {/* 5. Route controls: what to show, journey type, filters and sort */}
+      <div className="mt-5 mb-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+            <div className="inline-flex gap-1 p-1 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)]" role="group" aria-label="Show">
+              {segBtn('BEST', 'Best options')}
+              {segBtn('CONFIRMED', 'Confirmed')}
+            </div>
+            <div className="max-w-full overflow-x-auto no-scrollbar relative">
+              <div className="inline-flex gap-1 p-1 rounded-full bg-[var(--rw-chip)]" role="radiogroup" aria-label="Journey type">
+                {typeBtn('ALL', 'All', <Layers className="w-4 h-4" aria-hidden="true" />)}
+                {typeBtn('DIRECT', 'Direct', <TrainFront className="w-4 h-4" aria-hidden="true" />)}
+                {typeBtn('CHANGE', 'Train + train', <ArrowRightLeft className="w-4 h-4" aria-hidden="true" />)}
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-2 lg:ml-auto">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(true)}
+              aria-haspopup="dialog"
+              className={`rw-btn-secondary h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 ${
+                activeFilterCount > 0 ? 'border-[var(--rw-primary)] text-[var(--rw-primary)]' : ''
+              }`}
             >
-              <option value="SCORE">Recommended</option>
-              <option value="DEPARTURE">Earliest departure</option>
-              <option value="DURATION">Shortest journey</option>
-              <option value="FARE">Lowest fare</option>
-            </select>
-          </label>
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[var(--rw-primary)] text-white text-[11px]">
+                  {activeFilterCount}
+                  <span className="sr-only"> active</span>
+                </span>
+              )}
+            </button>
+            <label className="flex-1 lg:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
+              <span className="text-[13px] text-[var(--rw-muted)] shrink-0">Sort by</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="flex-1 min-w-0 bg-transparent text-[14px] font-medium text-[var(--rw-text)] focus:outline-none"
+              >
+                <option value="SCORE">Recommended</option>
+                <option value="DEPARTURE">Earliest departure</option>
+                <option value="DURATION">Shortest journey</option>
+                <option value="FARE">Lowest fare</option>
+              </select>
+            </label>
+          </div>
         </div>
+        {filterChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+            {filterChips.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, ...c.clear }))}
+                className="inline-flex items-center gap-1.5 h-8 pl-3 pr-2 rounded-full border border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] text-[13px] font-medium text-[var(--rw-primary)]"
+                aria-label={`Remove filter: ${c.label}`}
+              >
+                {c.label}
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, journeyType: f.journeyType }))}
+              className="h-8 px-2 text-[13px] font-semibold text-[var(--rw-muted)] underline underline-offset-2 hover:text-[var(--rw-text)]"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 6. Results list */}
@@ -608,13 +638,13 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
               {routes.length === 0 ? 'No trains found for this date' : 'No options match your filters'}
             </h2>
             <p className="mt-1 text-[14px] text-[var(--rw-muted)]">
-              {routes.length === 0 ? 'Try another date above, or edit your search.' : 'Try fewer filters or a different route type.'}
+              {routes.length === 0 ? 'Try another date above, or edit your search.' : 'Try fewer filters or a different journey type.'}
             </p>
             {routes.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
-                  setFilters({ ...DEFAULT_FILTERS, travelClass: 'ALL' });
+                  setFilters(DEFAULT_FILTERS);
                   setView('BEST');
                 }}
                 className="mt-4 rw-btn-secondary h-10 px-5 rounded-xl text-[14px] font-semibold"
@@ -661,7 +691,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         <span className="shrink-0">IRCTC Agent · Search results</span>
       </footer>
 
-      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
+      <FiltersPanel open={filtersOpen} value={filters} routes={routes} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
 
       {compareItems.length >= 2 && (
         <CompareTray items={compareItems} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClear={() => setCompareIds([])} />

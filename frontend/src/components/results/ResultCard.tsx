@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, MapPin, LayoutGrid, Bell, Share2, ChevronDown, AlertTriangle, Check, ArrowRightLeft, TrainFront } from 'lucide-react';
+import { ExternalLink, MapPin, LayoutGrid, Bell, Share2, ChevronDown, AlertTriangle, Armchair, BadgeCheck, ArrowRightLeft, TrainFront, Clock, Ticket } from 'lucide-react';
 import type { RouteItinerary, TrainLeg } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
@@ -39,7 +39,7 @@ interface ResultCardProps extends ResultCardHandlers {
 }
 
 const KIND_STYLE: Record<SeatKind, string> = {
-  available: 'bg-[var(--rw-green)] text-white border-[var(--rw-green)] font-semibold shadow-[0_1px_4px_rgba(33,118,79,0.28)]',
+  available: 'bg-[var(--rw-green-soft)] text-[var(--rw-green)] border-[var(--rw-green)] font-semibold',
   rac: 'bg-[var(--rw-amber-soft)] text-[var(--rw-amber)] border-[var(--rw-amber-border)]',
   waitlist: 'bg-[var(--rw-chip)] text-[var(--rw-text)] border-[var(--rw-border)]',
   closed: 'bg-[var(--rw-red-soft)] text-[var(--rw-red)] border-transparent',
@@ -50,13 +50,13 @@ const SeatChip: React.FC<{ cls: string; status: string; highlight?: boolean }> =
   const kind = classifySeat(status);
   return (
     <span
-      className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full border text-[12px] whitespace-nowrap ${KIND_STYLE[kind]} ${
+      className={`inline-flex flex-wrap items-center gap-x-1 max-w-full min-h-7 py-0.5 px-2.5 rounded-full border text-[12px] break-words ${KIND_STYLE[kind]} ${
         highlight ? 'ring-2 ring-[var(--rw-primary)] ring-offset-1 ring-offset-[var(--rw-card)]' : ''
       }`}
       title={`${CLASS_NAMES[cls] || cls}: ${status || 'Not available'}${highlight ? ' (your selected class)' : ''}`}
     >
-      {kind === 'available' && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-      <span className="font-semibold">{cls}</span>
+      {kind === 'available' && <Armchair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+      <span className="font-semibold whitespace-nowrap">{cls}</span>
       <span aria-hidden="true">·</span>
       <span>{status || 'Not available'}</span>
       {highlight && <span className="sr-only">(your selected class)</span>}
@@ -179,11 +179,11 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
   const stationBox = (code: string, name?: string | null) => (
     <span
-      className="inline-flex items-center gap-1.5 max-w-full mt-1.5 h-7 px-2 rounded-lg border border-[var(--rw-station-border)] bg-[var(--rw-station)] text-[12px]"
+      className="inline-flex flex-wrap items-baseline gap-x-1.5 max-w-full mt-1.5 py-1 px-2 rounded-lg border border-[var(--rw-station-border)] bg-[var(--rw-station)] text-[12px] leading-snug"
       title={stationText(code, name)}
     >
       <span className="font-bold text-[var(--rw-primary)] shrink-0">{code}</span>
-      {name && <span className="truncate text-[var(--rw-text)]">{name}</span>}
+      {name && <span className="text-[var(--rw-text)] break-words">{name}</span>}
     </span>
   );
 
@@ -208,9 +208,9 @@ export const ResultCard: React.FC<ResultCardProps> = ({
       <span className={`block font-semibold tabular-nums whitespace-nowrap text-[var(--rw-text)] leading-tight ${small ? 'text-[20px]' : 'text-[22px] sm:text-[26px]'}`}>
         {fmt(time)}
       </span>
-      <span className={`block text-[12px] text-[var(--rw-muted)] ${small ? '' : 'sm:whitespace-nowrap'}`}>
+      <span className="block text-[12px] text-[var(--rw-muted)]">
         {formatFullDate(date) || 'Date not available'}
-        {offset && <span className={`${small ? 'block' : 'block sm:inline sm:ml-1'} font-medium text-[var(--rw-amber)]`}>{offset}</span>}
+        {offset && <span className="block font-medium text-[var(--rw-amber)]">{offset}</span>}
       </span>
       {stationBox(code, name)}
     </div>
@@ -219,68 +219,78 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   const offsetFrom = (d?: string) => dayOffsetLabel(dayDiff(leg1.dep_date, d));
 
   const trainBox = (leg: TrainLeg, n?: number) => (
-    <div className="flex items-center gap-2.5 rounded-xl border border-[var(--rw-train-border)] bg-[var(--rw-train)] px-3 py-2">
-      <TrainFront className="w-4 h-4 shrink-0 text-[var(--rw-primary)]" aria-hidden="true" />
-      <div className="min-w-0">
+    <div className="flex items-start gap-2.5 rounded-xl border border-[var(--rw-train-border)] bg-[var(--rw-train)] px-3 py-2">
+      <TrainFront className="w-4 h-4 mt-0.5 shrink-0 text-[var(--rw-primary)]" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
         {n && <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--rw-primary)]">Leg {n}</span>}
-        <span className="block text-[15px] font-semibold text-[var(--rw-text)] truncate">
-          {leg.train_name} <span className="text-[var(--rw-muted)] font-medium">· {leg.train_no}</span>
+        <span className="block text-[15px] font-semibold text-[var(--rw-text)] break-words leading-snug">
+          {leg.train_name} <span className="text-[var(--rw-muted)] font-medium whitespace-nowrap">· {leg.train_no}</span>
         </span>
+        {leg.category?.label && <span className="block text-[11px] text-[var(--rw-muted)]">{leg.category.label}</span>}
       </div>
-      {leg.category?.label && (
-        <span className="ml-auto hidden xl:inline shrink-0 text-[11px] text-[var(--rw-muted)]">{leg.category.label}</span>
-      )}
     </div>
   );
 
-  const legSummary = (leg: TrainLeg, n: number) => (
+  /** One full-width leg: train name, departure / timeline / arrival, then every class chip. Nothing is cut off. */
+  const legRow = (leg: TrainLeg, n?: number, caption?: string) => (
     <div className="min-w-0 space-y-3">
-      {trainBox(leg, n)}
-      <div className="flex items-start gap-1">
-        {timeBlock({ time: legDep(leg), date: leg.dep_date, code: leg.from, name: leg.from_name, offset: offsetFrom(leg.dep_date), small: true })}
-        <Timeline duration={leg.duration} compact />
-        {timeBlock({ time: legArr(leg), date: leg.arr_date, code: leg.to, name: leg.to_name, offset: offsetFrom(leg.arr_date), align: 'right', small: true })}
+      {n !== undefined && trainBox(leg, n)}
+      <div>
+        <div className="flex items-end justify-between gap-1 mb-1">
+          <Eyebrow>Departure</Eyebrow>
+          <Eyebrow>Arrival</Eyebrow>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(120px,1.2fr)_minmax(0,1fr)] items-start gap-1 sm:gap-3">
+          {timeBlock({ time: legDep(leg), date: leg.dep_date, code: leg.from, name: leg.from_name, offset: offsetFrom(leg.dep_date) })}
+          <Timeline duration={leg.duration || (!twoLeg ? it.total_duration_str : '')} caption={caption} compact />
+          {timeBlock({ time: legArr(leg), date: leg.arr_date, code: leg.to, name: leg.to_name, offset: offsetFrom(leg.arr_date), align: 'right' })}
+        </div>
       </div>
-      {classChips(leg)}
+      <div>
+        <Eyebrow>Class availability</Eyebrow>
+        {classChips(leg)}
+      </div>
     </div>
   );
 
   const stationChange = !!it.inter_station_transfer && !!leg2 && leg1.to !== leg2.from;
 
   const interchange = leg2 && (
-    <div className="flex justify-center lg:self-center">
-      <div className="w-full max-w-[250px] text-center rounded-2xl border-x-4 border-y border-[var(--rw-amber-border)] border-x-[var(--rw-amber)] bg-[var(--rw-amber-soft)] px-4 py-3.5">
-        <span className="mx-auto mb-1.5 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--rw-card)] text-[var(--rw-amber)] border border-[var(--rw-amber-border)]">
-          <ArrowRightLeft className="w-4 h-4" aria-hidden="true" />
-        </span>
-        <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--rw-amber)]">{isSplit ? 'Ticket split here' : 'Change here'}</span>
-        <span className="block mt-1 text-[15px] font-semibold text-[var(--rw-text)] leading-snug">{leg1.to_name || leg1.to}</span>
-        <span className="block text-[12px] font-bold text-[var(--rw-primary)]">{leg1.to}</span>
-        {!isSplit && it.layover_str && (
-          <span className="inline-block mt-2 px-2.5 py-1 rounded-full bg-[var(--rw-card)] text-[12px] font-semibold text-[var(--rw-text)]">
-            {it.layover_str} layover
+    <div className="relative py-1" role="group" aria-label={isSplit ? 'Ticket split point' : 'Change of train'}>
+      <div className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-[var(--rw-amber-border)]" aria-hidden="true" />
+      <div className="relative mx-auto w-full max-w-[620px] rounded-2xl border border-[var(--rw-amber-border)] border-l-4 border-l-[var(--rw-amber)] bg-[var(--rw-amber-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 sm:flex-1">
+          <span className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--rw-card)] text-[var(--rw-amber)] border border-[var(--rw-amber-border)]">
+            <ArrowRightLeft className="w-4 h-4" aria-hidden="true" />
           </span>
-        )}
-        {isSplit ? (
-          <p className="mt-2 text-[12px] text-[var(--rw-muted)]">Stay on the same train. Your seat or coach may change here.</p>
-        ) : stationChange ? (
-          <p className="mt-2 text-[12px] text-[var(--rw-amber)]">
-            <AlertTriangle className="inline w-3.5 h-3.5 -mt-0.5 mr-1" aria-hidden="true" />
-            Station change: leave from {leg2!.from_name || leg2!.from} ({leg2!.from})
-            {it.hub_distance_km ? `, about ${it.hub_distance_km} km away` : ''}
-            {it.recommended_cab_mins ? `, roughly ${it.recommended_cab_mins} min by cab` : ''}
-          </p>
-        ) : (
-          <p className="mt-2 text-[12px] text-[var(--rw-muted)]">
-            Same station, no station change
-            {it.layover_risk ? (
-              <>
-                <br />
-                {it.layover_risk}
-              </>
-            ) : null}
-          </p>
-        )}
+          <div className="min-w-0">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--rw-amber)]">{isSplit ? 'Ticket split here' : 'Change here'}</span>
+            <span className="block text-[15px] font-semibold text-[var(--rw-text)] leading-snug break-words">
+              {leg1.to_name || leg1.to} <span className="text-[12px] font-bold text-[var(--rw-primary)]">{leg1.to}</span>
+            </span>
+          </div>
+        </div>
+        <div className="sm:flex-1 flex flex-col sm:items-end gap-1 min-w-0">
+          {!isSplit && it.layover_str && (
+            <span className="self-start sm:self-end inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--rw-card)] text-[12px] font-semibold text-[var(--rw-text)]">
+              <Clock className="w-3.5 h-3.5" aria-hidden="true" /> {it.layover_str} layover
+            </span>
+          )}
+          {isSplit ? (
+            <p className="text-[12px] text-[var(--rw-muted)] sm:text-right">Stay on the same train. Your seat or coach may change here.</p>
+          ) : stationChange ? (
+            <p className="text-[12px] text-[var(--rw-amber)] sm:text-right">
+              <AlertTriangle className="inline w-3.5 h-3.5 -mt-0.5 mr-1" aria-hidden="true" />
+              Station change: leave from {leg2!.from_name || leg2!.from} ({leg2!.from})
+              {it.hub_distance_km ? `, about ${it.hub_distance_km} km away` : ''}
+              {it.recommended_cab_mins ? `, roughly ${it.recommended_cab_mins} min by cab` : ''}
+            </p>
+          ) : (
+            <p className="text-[12px] text-[var(--rw-muted)] sm:text-right">
+              Same station, no station change{it.layover_risk ? `. ${it.layover_risk}` : ''}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -317,13 +327,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                   } ${cls === searchedClass ? 'ring-2 ring-[var(--rw-primary)]' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-[var(--rw-text)] truncate">
+                    <span className="text-[13px] font-semibold text-[var(--rw-text)] break-words">
                       {CLASS_NAMES[cls] || cls} ({cls})
                     </span>
                     {cls === searchedClass && <span className="text-[10px] font-bold uppercase text-[var(--rw-primary)] shrink-0">Your class</span>}
                   </div>
-                  <span className={`self-start inline-flex items-center gap-1 h-6 px-2 rounded-full border text-[12px] ${KIND_STYLE[kind]}`}>
-                    {avail && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                  <span className={`self-start inline-flex items-center gap-1 max-w-full min-h-6 py-0.5 px-2 rounded-full border text-[12px] break-words ${KIND_STYLE[kind]}`}>
+                    {avail && <Armchair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                     {status ? `${SEAT_KIND_WORD[kind]} · ${status}` : 'Availability not available'}
                   </span>
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--rw-border)]">
@@ -398,7 +408,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   return (
     <article
       className={`relative itinerary-card rounded-[18px] border bg-[var(--rw-card)] shadow-[0_1px_2px_rgba(27,41,66,0.04)] ${
-        compared ? 'border-[var(--rw-primary)]' : confirmed ? 'border-[var(--rw-green-border)]' : 'border-[var(--rw-border)]'
+        compared ? 'border-[var(--rw-primary)]' : confirmed ? 'border-[var(--rw-green-border)] rw-card-confirmed' : 'border-[var(--rw-border)]'
       }`}
       aria-label={`${label.text.toLowerCase()} option: ${title}${confirmed ? ', confirmed seats available' : ''}`}
     >
@@ -414,8 +424,11 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           </h3>
           <p className="text-[13px] text-[var(--rw-muted)] mt-0.5">{subtitle}</p>
           {confirmed && (
-            <span className="inline-flex items-center gap-1 mt-2 h-6 px-2.5 rounded-full bg-[var(--rw-green)] text-white text-[11px] font-bold tracking-wide">
-              <Check className="w-3.5 h-3.5" aria-hidden="true" /> CONFIRMED SEATS AVAILABLE
+            <span className="rw-confirmed-badge inline-flex items-center gap-1.5 mt-2 h-7 pl-1 pr-3 rounded-full text-[11px] font-bold tracking-wide">
+              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-white/95 text-[var(--rw-green)]">
+                <BadgeCheck className="w-4 h-4" aria-hidden="true" />
+              </span>
+              CONFIRMED SEATS AVAILABLE
             </span>
           )}
         </div>
@@ -439,62 +452,47 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
       <TrackDivider />
 
-      {/* Main journey row */}
-      {!twoLeg ? (
-        <div className="px-4 sm:px-6 py-4 sm:py-5 grid grid-cols-1 [&>*]:min-w-0 gap-5 lg:gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_auto] lg:items-center">
+      {/* Main journey: each leg gets the full card width, so names and chips never get cut off */}
+      <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 space-y-4">
+        {legRow(leg1, twoLeg ? 1 : undefined, twoLeg ? undefined : isPointBeyond ? 'Book from earlier station' : 'No change')}
+        {interchange}
+        {leg2 && legRow(leg2, 2)}
+      </div>
+
+      {/* Footer: totals and the Details button */}
+      <div className="mx-4 sm:mx-6 py-3.5 border-t border-[var(--rw-border)] flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Clock className="w-4 h-4 shrink-0 text-[var(--rw-muted)]" aria-hidden="true" />
           <div>
-            <div className="flex items-end justify-between gap-1 mb-1">
-              <Eyebrow>Departure</Eyebrow>
-              <Eyebrow>Arrival</Eyebrow>
-            </div>
-            <div className="flex items-start gap-1">
-              {timeBlock({ time: legDep(leg1), date: leg1.dep_date, code: leg1.from, name: leg1.from_name })}
-              <Timeline duration={leg1.duration || it.total_duration_str} caption={isPointBeyond ? 'Book from earlier station' : 'No change'} />
-              {timeBlock({ time: legArr(leg1), date: leg1.arr_date, code: leg1.to, name: leg1.to_name, offset: offsetFrom(leg1.arr_date), align: 'right' })}
-            </div>
-          </div>
-          <div className="lg:border-l lg:border-[var(--rw-border)] lg:pl-6">
-            <Eyebrow>Class availability</Eyebrow>
-            {classChips(leg1)}
-          </div>
-          <div className="flex sm:items-end justify-between lg:flex-col lg:items-end gap-3 lg:border-l lg:border-[var(--rw-border)] lg:pl-6">
-            <div className="lg:text-right">
-              <Eyebrow>{hasFare ? 'From' : 'Fare'}</Eyebrow>
-              {fareLabel ? (
-                <span className="text-[20px] font-semibold text-[var(--rw-text)] tabular-nums">
-                  {fareLabel}
-                  {it.best_fare_class && <span className="ml-1 text-[12px] font-normal text-[var(--rw-muted)]">{it.best_fare_class}</span>}
-                </span>
-              ) : (
-                <span className="text-[14px] text-[var(--rw-muted)]">Not available</span>
-              )}
-            </div>
-            <div className="shrink-0">{detailsButton}</div>
-          </div>
-        </div>
-      ) : (
-        <div className="px-4 sm:px-6 py-4 sm:py-5 grid grid-cols-1 [&>*]:min-w-0 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(200px,230px)_minmax(0,1fr)_auto] lg:items-start">
-          {legSummary(leg1, 1)}
-          {interchange}
-          {leg2 && legSummary(leg2, 2)}
-          <div className="flex sm:items-end justify-between lg:flex-col lg:items-end gap-3 lg:border-l lg:border-[var(--rw-border)] lg:pl-5 pt-1">
-            <div className="lg:text-right">
-              <Eyebrow>Total journey</Eyebrow>
-              <span className="block text-[20px] font-semibold text-[var(--rw-text)]">{it.total_duration_str || 'Not available'}</span>
+            <span className="block text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">Total journey</span>
+            <span className="block text-[15px] font-semibold text-[var(--rw-text)]">
+              {it.total_duration_str || leg1.duration || 'Not available'}
               {lastLeg.arr_date && dayDiff(leg1.dep_date, lastLeg.arr_date) > 0 && (
-                <span className="block text-[12px] text-[var(--rw-muted)]">Arrives {formatFullDate(lastLeg.arr_date)}</span>
+                <span className="ml-1.5 text-[12px] font-normal text-[var(--rw-muted)]">arrives {formatFullDate(lastLeg.arr_date)}</span>
               )}
-              <span className="block text-[12px] text-[var(--rw-amber)] mt-0.5">2 tickets needed</span>
-              {fareLabel && (
-                <span className="block text-[13px] text-[var(--rw-text)] mt-1">
-                  Fare from <strong className="tabular-nums">{fareLabel}</strong>
-                </span>
-              )}
-            </div>
-            <div className="shrink-0">{detailsButton}</div>
+            </span>
           </div>
         </div>
-      )}
+        <div className="flex items-center gap-2">
+          <Ticket className="w-4 h-4 shrink-0 text-[var(--rw-muted)]" aria-hidden="true" />
+          <div>
+            <span className="block text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">Tickets</span>
+            <span className={`block text-[15px] font-semibold ${twoLeg ? 'text-[var(--rw-amber)]' : 'text-[var(--rw-text)]'}`}>{twoLeg ? '2 tickets needed' : '1 ticket'}</span>
+          </div>
+        </div>
+        <div>
+          <span className="block text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">{hasFare ? 'Fare from' : 'Fare'}</span>
+          {fareLabel ? (
+            <span className="block text-[18px] font-semibold text-[var(--rw-text)] tabular-nums leading-tight">
+              {fareLabel}
+              {it.best_fare_class && <span className="ml-1 text-[12px] font-normal text-[var(--rw-muted)]">{it.best_fare_class}</span>}
+            </span>
+          ) : (
+            <span className="block text-[14px] text-[var(--rw-muted)]">Not available</span>
+          )}
+        </div>
+        <div className="ml-auto shrink-0">{detailsButton}</div>
+      </div>
 
       {/* Inline details */}
       {expanded && (

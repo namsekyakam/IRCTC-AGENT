@@ -266,7 +266,7 @@ html.dark .rw {
 @media (max-width: 639px) {
   .rw-nav-link { padding: 0 0.55rem; font-size: 13px; }
   /* The active page link is redundant on phones (the page itself is the search). */
-  .rw-nav-active { display: none; }
+  .rw-nav-search { display: none; }
 }
 
 /* Rail track divider: two rails with sleepers */
@@ -318,4 +318,15 @@ html:not(.dark) .rw-warm {
   --rw-primary-soft: #ECEFFC;
   --rw-green: #315846;
   --rw-amber: #A5650F;
+}
+
+/* Confirmed-seats badge and card accent */
+.rw-confirmed-badge {
+  background: linear-gradient(90deg, #1f7a4f, #2f9a66);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(33, 118, 79, 0.3);
+}
+html.dark .rw-confirmed-badge { background: linear-gradient(90deg, #1d5c3d, #27794f); }
+.rw-card-confirmed {
+  box-shadow: inset 4px 0 0 var(--rw-green), 0 1px 2px rgba(27, 41, 66, 0.04);
 }

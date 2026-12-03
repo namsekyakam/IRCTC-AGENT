@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Bot } from 'lucide-react';
 import type { StationItem } from '../../types';
 import { formatLongDate } from './resultUtils';
 
@@ -17,6 +17,10 @@ interface WorkspaceNavProps {
   onPnr: () => void;
   tools: { label: string; onClick: () => void }[];
   settingsSlot: React.ReactNode;
+  onAiAgent: () => void;
+  /** 'hero' renders a transparent bar with light text, for use on top of the homepage photo. */
+  variant?: 'workspace' | 'hero';
+  activeLabel?: string;
 }
 
 /** Small click-outside / Escape aware dropdown. */
@@ -72,20 +76,31 @@ const MenuItem: React.FC<{ onClick: () => void; children: React.ReactNode }> = (
   </button>
 );
 
-export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({ onHome, onSearch, recent, onOpenRecent, onPnr, tools, settingsSlot }) => (
-  <header className="bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print">
-    <div className="max-w-[1180px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
+export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
+  onHome,
+  onSearch,
+  recent,
+  onOpenRecent,
+  onPnr,
+  tools,
+  settingsSlot,
+  onAiAgent,
+  variant = 'workspace',
+  activeLabel = 'Search',
+}) => (
+  <header className={variant === 'hero' ? 'rw-nav-hero relative z-20 no-print' : 'bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print'}>
+    <div className={`${variant === 'hero' ? 'px-4 sm:px-8' : 'max-w-[1180px] mx-auto px-4 sm:px-6'} h-16 flex items-center gap-3 sm:gap-6`}>
       <button type="button" onClick={onHome} className="flex items-center gap-2.5 shrink-0" title="Go to home">
         <img src="/favicon.svg" alt="" className="w-9 h-9 rounded-xl" />
         <span className="hidden sm:flex flex-col text-left leading-tight">
-          <span className="text-[17px] font-bold text-[var(--rw-text)]">IRCTC Agent</span>
-          <span className="text-[11px] text-[var(--rw-muted)]">Journey workspace</span>
+          <span className="rw-brand-title text-[17px] font-bold text-[var(--rw-text)]">IRCTC Agent</span>
+          <span className="rw-brand-sub text-[11px] text-[var(--rw-muted)]">Journey workspace</span>
         </span>
       </button>
 
       <nav aria-label="Main" className="flex-1 flex items-center justify-start sm:justify-center gap-0 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
-        <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active">
-          Search
+        <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+          {activeLabel}
         </button>
         <Dropdown label="My journeys" short="Journeys">
           {(close) =>
@@ -132,7 +147,19 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({ onHome, onSearch, re
         </Dropdown>
       </nav>
 
-      <div className="shrink-0">{settingsSlot}</div>
+      <div className="shrink-0 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onAiAgent}
+          className="rw-ai-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-[13px] font-semibold"
+          title="Ask the AI agent"
+        >
+          <Bot className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden sm:inline">AI agent</span>
+          <span className="sr-only sm:hidden">AI agent</span>
+        </button>
+        {settingsSlot}
+      </div>
     </div>
   </header>
 );

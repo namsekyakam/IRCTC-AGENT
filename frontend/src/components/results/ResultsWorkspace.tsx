@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle } from 'lucide-react';
+import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle, ChevronDown, Check } from 'lucide-react';
 import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
-import { getMultiDateAvailability } from '../../services/api';
+import { getMultiDateAvailability, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
@@ -21,9 +21,11 @@ import {
   timeAgo,
   toIso,
   weekday,
+  withLegDates,
+  hasConfirmedSeats,
 } from './resultUtils';
 
-type RouteView = 'BEST' | 'DIRECT' | 'CHANGE';
+type RouteView = 'BEST' | 'CONFIRMED' | 'DIRECT' | 'CHANGE';
 type SortKey = 'SCORE' | 'DEPARTURE' | 'DURATION' | 'FARE';
 
 const STALE_AFTER_MIN = 15;
@@ -220,7 +222,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     journeyDate,
     searchClass,
     quota,
-    routes,
+    routes: rawRoutes,
     isSearching,
     searchStatusText,
     fetchedAt,
@@ -241,6 +243,57 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [now, setNow] = useState(() => Date.now());
+  const [stationNames, setStationNames] = useState<Record<string, string>>({});
+
+  // Older API responses don't carry station names. Look up any missing ones by code.
+  useEffect(() => {
+    const missing = new Set<string>();
+    rawRoutes.forEach((r) =>
+      r.legs.forEach((l) => {
+        if (!l.from_name && !stationNames[l.from]) missing.add(l.from);
+        if (!l.to_name && !stationNames[l.to]) missing.add(l.to);
+      })
+    );
+    if (missing.size === 0) return;
+    let cancelled = false;
+    Promise.all(
+      Array.from(missing)
+        .slice(0, 40)
+        .map((code) =>
+          searchStations(code)
+            .then((list) => [code, list.find((x) => x.code.toUpperCase() === code.toUpperCase())?.name] as const)
+            .catch(() => [code, undefined] as const)
+        )
+    ).then((pairs) => {
+      if (cancelled) return;
+      const add: Record<string, string> = {};
+      pairs.forEach(([c, n]) => {
+        if (n) add[c] = n;
+      });
+      if (Object.keys(add).length) setStationNames((m) => ({ ...m, ...add }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawRoutes]);
+
+  // Routes with dates and station names filled in where the API left them out.
+  const routes = useMemo(
+    () =>
+      rawRoutes.map((r) => {
+        const withDates = withLegDates(r, journeyDate);
+        return {
+          ...withDates,
+          legs: withDates.legs.map((l) => ({
+            ...l,
+            from_name: l.from_name || stationNames[l.from] || null,
+            to_name: l.to_name || stationNames[l.to] || null,
+          })),
+        };
+      }),
+    [rawRoutes, journeyDate, stationNames]
+  );
 
   // Keep the class filter in step with the class chosen in the search.
   useEffect(() => {
@@ -252,7 +305,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     setCompareIds([]);
     setExpandedId(null);
     setVisible(PAGE);
-  }, [routes]);
+  }, [rawRoutes]);
 
   useEffect(() => {
     setVisible(PAGE);
@@ -306,6 +359,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const counts = useMemo(
     () => ({
       BEST: filtered.length,
+      CONFIRMED: filtered.filter(hasConfirmedSeats).length,
       DIRECT: filtered.filter((r) => !isChange(r)).length,
       CHANGE: filtered.filter(isChange).length,
     }),
@@ -313,7 +367,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   );
 
   const shown = useMemo(() => {
-    const list = filtered.filter((r) => (view === 'DIRECT' ? !isChange(r) : view === 'CHANGE' ? isChange(r) : true));
+    const list = filtered.filter((r) =>
+      view === 'DIRECT' ? !isChange(r) : view === 'CHANGE' ? isChange(r) : view === 'CONFIRMED' ? hasConfirmedSeats(r) : true
+    );
     const sorted = [...list];
     sorted.sort((a, b) => {
       if (sortBy === 'DURATION') return (a.total_duration_minutes || 1e9) - (b.total_duration_minutes || 1e9);
@@ -344,12 +400,17 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       type="button"
       aria-pressed={view === id}
       onClick={() => setView(id)}
-      className={`shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors ${
-        view === id
+      className={`shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors inline-flex items-center gap-1.5 ${
+        id === 'CONFIRMED'
+          ? view === id
+            ? 'bg-[var(--rw-green)] border-[var(--rw-green)] text-white font-semibold'
+            : 'bg-[var(--rw-green-soft)] border-[var(--rw-green-border)] text-[var(--rw-green)] font-semibold hover:border-[var(--rw-green)]'
+          : view === id
           ? 'bg-[var(--rw-primary)] border-[var(--rw-primary)] text-white font-semibold'
           : 'bg-[var(--rw-card)] border-[var(--rw-border)] text-[var(--rw-text)] hover:border-[var(--rw-primary)]'
       }`}
     >
+      {id === 'CONFIRMED' && <Check className="w-4 h-4" aria-hidden="true" />}
       {label} · {isSearching ? '…' : counts[id]}
     </button>
   );
@@ -375,10 +436,16 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       {/* 2. Journey summary strip */}
       <section
         aria-label="Your search"
-        className="sticky top-2 z-30 rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_2px_10px_rgba(27,41,66,0.05)] px-4 sm:px-6 py-3 sm:py-4"
+        className={`${editOpen ? '' : 'sticky top-2'} z-30 rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_2px_10px_rgba(27,41,66,0.05)] px-4 sm:px-6 py-3 sm:py-4`}
       >
         {/* Mobile: compact two-line summary */}
-        <div className="flex items-center justify-between gap-3 md:hidden">
+        <button
+          type="button"
+          onClick={onEditSearch}
+          aria-expanded={editOpen}
+          aria-label={editOpen ? 'Close search editor' : 'Edit search'}
+          className="w-full text-left flex items-center justify-between gap-3 md:hidden"
+        >
           <div className="min-w-0">
             <p className="text-[15px] font-semibold text-[var(--rw-text)] truncate">
               {fromStation?.code} <ArrowRight className="inline w-3.5 h-3.5 mx-0.5 text-[var(--rw-primary)]" aria-label="to" /> {toStation?.code}
@@ -388,12 +455,18 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
               {formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
             </p>
           </div>
-          <button type="button" onClick={onEditSearch} aria-expanded={editOpen} className="rw-btn-secondary shrink-0 h-10 px-4 rounded-xl text-[14px] font-semibold">
-            {editOpen ? 'Close' : 'Edit'}
-          </button>
-        </div>
+          <span className="rw-btn-secondary shrink-0 w-10 h-10 rounded-xl inline-flex items-center justify-center">
+            <ChevronDown className={`w-5 h-5 transition-transform ${editOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </span>
+        </button>
         {/* Tablet and desktop */}
-        <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-6 gap-y-3">
+        <button
+          type="button"
+          onClick={onEditSearch}
+          aria-expanded={editOpen}
+          title={editOpen ? 'Close search editor' : 'Click to edit your search'}
+          className="w-full text-left hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-6 gap-y-3 rounded-xl hover:bg-[var(--rw-bg)] -mx-2 px-2 py-1 transition-colors"
+        >
           <div className="flex items-center gap-4 min-w-0 flex-[3_1_440px]">
             {summaryField({ label: "From", className: "flex-1", children: <>
               {station({ s: fromStation })}
@@ -415,18 +488,13 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           {summaryField({ label: "Quota", className: "flex-[1_1_110px]", children: <>
             {quotaName}
           </> })}
-          <button
-            type="button"
-            onClick={onEditSearch}
-            aria-expanded={editOpen}
-            className="rw-btn-secondary shrink-0 h-11 px-6 rounded-xl text-[15px] font-semibold ml-auto"
-          >
-            {editOpen ? 'Close' : 'Edit search'}
-          </button>
-        </div>
+          <span className="rw-btn-secondary shrink-0 h-11 pl-4 pr-3 rounded-xl text-[14px] font-semibold ml-auto inline-flex items-center gap-1.5">
+            {editOpen ? 'Close' : 'Edit'}
+            <ChevronDown className={`w-5 h-5 transition-transform ${editOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </span>
+        </button>
+        {editOpen && <div className="mt-4 pt-4 border-t border-[var(--rw-border)]">{editPanel}</div>}
       </section>
-
-      {editOpen && <div className="mt-3">{editPanel}</div>}
 
       {/* 3. Heading and data freshness */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-7 sm:mt-8 mb-4">
@@ -475,6 +543,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-5 mb-4">
         <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Route type">
           {segBtn('BEST', 'Best options')}
+          {segBtn('CONFIRMED', 'Confirmed')}
           {segBtn('DIRECT', 'Direct')}
           {segBtn('CHANGE', '1 change')}
         </div>

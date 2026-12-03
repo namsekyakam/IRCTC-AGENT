@@ -1,0 +1,134 @@
+import type { RouteItinerary, TrainLeg } from '../../types';
+
+export const CLASS_NAMES: Record<string, string> = {
+  '1A': 'AC First Class',
+  '2A': 'AC 2 Tier',
+  '3A': 'AC 3 Tier',
+  '3E': 'AC 3 Economy',
+  SL: 'Sleeper',
+  CC: 'AC Chair Car',
+  EC: 'Executive Chair Car',
+  '2S': 'Second Sitting',
+};
+
+export const classLabel = (code: string): string =>
+  code === 'ALL' ? 'All classes' : CLASS_NAMES[code] ? `${CLASS_NAMES[code]} (${code})` : code;
+
+export type SeatKind = 'available' | 'rac' | 'waitlist' | 'closed' | 'unknown';
+
+/**
+ * Classifies a raw availability string from the source. Mirrors the backend parser:
+ * waitlist codes are checked first because some statuses (e.g. "PQWL 6/AVAILABLE")
+ * contain the word AVAILABLE while the berth is still waitlisted.
+ */
+export function classifySeat(raw: string | undefined | null): SeatKind {
+  const s = (raw || '').toUpperCase().trim();
+  if (!s) return 'unknown';
+  if (/(GN|PQ|RL|CK|TQ|RS|DQ)?WL\s*-?\d/.test(s) || /\bWL\b/.test(s)) return 'waitlist';
+  if (s.includes('REGRET') || s.includes('NOT AVAILABLE') || s.includes('CLOSED') || s.includes('DEPARTED')) return 'closed';
+  if (s.includes('RAC')) return 'rac';
+  if (/^AVAILABLE[-\s]?\d*$/.test(s) || s.startsWith('CURR_AVBL') || s.startsWith('AVL')) return 'available';
+  return 'unknown';
+}
+
+export const SEAT_KIND_WORD: Record<SeatKind, string> = {
+  available: 'Available',
+  rac: 'RAC',
+  waitlist: 'Waitlist',
+  closed: 'Closed',
+  unknown: 'Unknown',
+};
+
+/** Whole-day difference between two YYYY-MM-DD dates (b - a). Returns 0 if either is missing. */
+export function dayDiff(a?: string, b?: string): number {
+  if (!a || !b) return 0;
+  const da = Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10));
+  const db = Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10));
+  if (Number.isNaN(da) || Number.isNaN(db)) return 0;
+  return Math.round((db - da) / 86400000);
+}
+
+export function dayOffsetLabel(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1 ? 'Next day' : `+${n} days`;
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function parseIso(iso: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return null;
+  return new Date(+m[1], +m[2] - 1, +m[3]);
+}
+
+export function toIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "Fri, 05 Dec 2026" */
+export function formatLongDate(iso: string): string {
+  const d = parseIso(iso);
+  if (!d) return iso || 'Not set';
+  return `${DAY_NAMES[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** "05 Dec" */
+export function formatDayMonth(iso: string): string {
+  const d = parseIso(iso);
+  if (!d) return iso;
+  return `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]}`;
+}
+
+export function weekday(iso: string): string {
+  const d = parseIso(iso);
+  return d ? DAY_NAMES[d.getDay()] : '';
+}
+
+/** Human "x min ago" from an ISO timestamp. */
+export function timeAgo(iso: string | null | undefined, now: number): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const mins = Math.max(0, Math.floor((now - t) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins === 1) return '1 min ago';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  return hrs === 1 ? '1 hour ago' : `${hrs} hours ago`;
+}
+
+export const legDep = (leg: TrainLeg): string => leg.dep_time_only || leg.departure.split(' ').pop() || '';
+export const legArr = (leg: TrainLeg): string => leg.arr_time_only || leg.arrival.split(' ').pop() || '';
+
+/** A one-physical-train itinerary (no change of train), vs one with a change of train. */
+export const isChange = (it: RouteItinerary): boolean => it.type === '1_TRANSFER';
+
+/** Sort key for departure: "YYYY-MM-DD HH:MM". */
+export function depSortKey(it: RouteItinerary): string {
+  const l = it.legs[0];
+  if (!l) return '9999';
+  return `${l.dep_date || '0000-00-00'} ${legDep(l) || '99:99'}`;
+}
+
+export function stationText(code: string, name?: string | null): string {
+  return name ? `${code} · ${name}` : code;
+}
+
+/** The lowest positive fare for a class set, or null when no fare was supplied. */
+export function lowestFare(fares: Record<string, number> | undefined): { fare: number; cls: string } | null {
+  let best: { fare: number; cls: string } | null = null;
+  Object.entries(fares || {}).forEach(([cls, f]) => {
+    if (f > 0 && (!best || f < best.fare)) best = { fare: f, cls };
+  });
+  return best;
+}
+
+export const ddmmyyyy = (iso: string): string => {
+  const p = iso.split('-');
+  return p.length === 3 && p[0].length === 4 ? `${p[2]}${p[1]}${p[0]}` : iso.replace(/-/g, '');
+};
+
+export function classBookingLink(trainNo: string, iso: string, from: string, to: string, cls: string, quota: string): string {
+  return `https://www.irctc.co.in/nget/booking?trainNo=${trainNo}&date=${ddmmyyyy(iso)}&from=${from}&to=${to}&class=${cls}&quota=${quota || 'GN'}`;
+}

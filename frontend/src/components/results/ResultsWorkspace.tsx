@@ -1,0 +1,603 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle } from 'lucide-react';
+import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
+import { getMultiDateAvailability } from '../../services/api';
+import { IRCTC_QUOTAS } from '../../constants';
+import { useTheme } from '../../context/ThemeContext';
+import { formatDisplayTime } from '../../utils/time';
+import { ResultCard } from './ResultCard';
+import type { ResultCardHandlers } from './ResultCard';
+import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
+import type { ResultFilters } from './FiltersPanel';
+import {
+  classLabel,
+  depSortKey,
+  formatDayMonth,
+  formatLongDate,
+  isChange,
+  legArr,
+  legDep,
+  parseIso,
+  timeAgo,
+  toIso,
+  weekday,
+} from './resultUtils';
+
+type RouteView = 'BEST' | 'DIRECT' | 'CHANGE';
+type SortKey = 'SCORE' | 'DEPARTURE' | 'DURATION' | 'FARE';
+
+const STALE_AFTER_MIN = 15;
+const MAX_COMPARE = 4;
+const PAGE = 12;
+
+interface ResultsWorkspaceProps extends ResultCardHandlers {
+  fromStation: StationItem | null;
+  toStation: StationItem | null;
+  journeyDate: string; // YYYY-MM-DD
+  searchClass: string;
+  quota: string;
+  routes: RouteItinerary[];
+  isSearching: boolean;
+  searchStatusText: string;
+  fetchedAt: string | null;
+  searchError: string | null;
+  editOpen: boolean;
+  onEditSearch: () => void;
+  editPanel: React.ReactNode;
+  onSelectDate: (iso: string) => void;
+  onRefresh: () => void;
+}
+
+// ---------------------------------------------------------------------------
+// Date selector: five dates around the selected one. Availability summaries are
+// shown only when the backend returns them for that date.
+// ---------------------------------------------------------------------------
+const DateSelector: React.FC<{
+  fromCode: string;
+  toCode: string;
+  selected: string;
+  quota: string;
+  disabled: boolean;
+  onSelect: (iso: string) => void;
+}> = ({ fromCode, toCode, selected, quota, disabled, onSelect }) => {
+  const [summaries, setSummaries] = useState<Record<string, MultiDateItem>>({});
+
+  const dates = useMemo(() => {
+    const sel = parseIso(selected) || new Date();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const start = new Date(sel);
+    start.setDate(start.getDate() - 2);
+    if (start < today) start.setTime(today.getTime());
+    return Array.from({ length: 5 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      return toIso(d);
+    });
+  }, [selected]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSummaries({});
+    const startIso = dates[0];
+    const p = startIso.split('-');
+    getMultiDateAvailability(fromCode, toCode, `${p[2]}-${p[1]}-${p[0]}`, 5, quota)
+      .then((res) => {
+        if (cancelled) return;
+        const map: Record<string, MultiDateItem> = {};
+        (res.dates || []).forEach((d) => (map[d.iso_date] = d));
+        setSummaries(map);
+      })
+      .catch(() => {
+        /* Summaries are optional; dates still work without them. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fromCode, toCode, quota, dates]);
+
+  const summaryText = (d?: MultiDateItem): string | null => {
+    if (!d) return null;
+    if (d.total_direct_trains === 0) return 'No direct trains';
+    if (d.confirmed_trains > 0) return `${d.confirmed_trains} direct with seats`;
+    if (d.rac_trains > 0) return `RAC on ${d.rac_trains} direct`;
+    return 'Direct: waitlist or closed';
+  };
+
+  return (
+    <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-2.5 sm:p-3">
+      <div role="radiogroup" aria-label="Journey date" className="flex gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar">
+        {dates.map((iso) => {
+          const isSel = iso === selected;
+          const sum = summaries[iso];
+          const text = summaryText(sum);
+          return (
+            <button
+              key={iso}
+              type="button"
+              role="radio"
+              aria-checked={isSel}
+              disabled={disabled && !isSel}
+              onClick={() => !isSel && onSelect(iso)}
+              className={`flex-1 min-w-[132px] text-left rounded-xl border px-3.5 py-2.5 transition-colors ${
+                isSel
+                  ? 'border-[var(--rw-primary)] border-2 bg-[var(--rw-primary-soft)]'
+                  : 'border-[var(--rw-border)] hover:border-[var(--rw-primary)] disabled:opacity-60'
+              }`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className={`text-[12px] ${isSel ? 'text-[var(--rw-primary)]' : 'text-[var(--rw-muted)]'}`}>{weekday(iso)}</span>
+                <span className={`text-[12px] ${isSel ? 'text-[var(--rw-primary)] font-semibold' : 'text-[var(--rw-muted)]'}`}>
+                  {isSel ? 'Selected' : 'View'}
+                </span>
+              </span>
+              <span className={`block text-[17px] font-semibold ${isSel ? 'text-[var(--rw-primary)]' : 'text-[var(--rw-text)]'}`}>{formatDayMonth(iso)}</span>
+              {text && (
+                <span className="block text-[11px] text-[var(--rw-muted)] mt-0.5 truncate">
+                  {text}
+                  {sum && sum.lowest_fare > 0 ? ` · from ₹${sum.lowest_fare.toLocaleString('en-IN')}` : ''}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Comparison tray (only shown when two or more options are selected)
+// ---------------------------------------------------------------------------
+const CompareTray: React.FC<{ items: RouteItinerary[]; onRemove: (id: string) => void; onClear: () => void }> = ({ items, onRemove, onClear }) => {
+  const { use12Hour } = useTheme();
+  const [open, setOpen] = useState(true);
+  const fmt = (t: string) => (t ? formatDisplayTime(t, use12Hour) : 'Not available');
+
+  return (
+    <div className="fixed bottom-0 inset-x-0 z-40 px-3 sm:px-6 pb-3 pointer-events-none" role="region" aria-label="Comparison">
+      <div className="max-w-[1120px] mx-auto pointer-events-auto rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_8px_30px_rgba(27,41,66,0.14)]">
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-[14px] font-semibold text-[var(--rw-text)]">
+            Comparing {items.length} options {open ? '' : '· Show'}
+          </button>
+          <button type="button" onClick={onClear} className="inline-flex items-center gap-1 text-[13px] text-[var(--rw-muted)] hover:text-[var(--rw-text)] p-1.5" aria-label="Close comparison and clear selection">
+            <X className="w-4 h-4" aria-hidden="true" /> Clear
+          </button>
+        </div>
+        {open && (
+          <div className="relative overflow-auto border-t border-[var(--rw-border)] max-h-[38vh]">
+            <table className="w-full text-[13px] min-w-[560px]">
+              <thead>
+                <tr className="text-left text-[var(--rw-muted)]">
+                  <th scope="col" className="font-medium px-4 py-2">Option</th>
+                  <th scope="col" className="font-medium px-2 py-2">Departs</th>
+                  <th scope="col" className="font-medium px-2 py-2">Arrives</th>
+                  <th scope="col" className="font-medium px-2 py-2">Duration</th>
+                  <th scope="col" className="font-medium px-2 py-2">Changes</th>
+                  <th scope="col" className="font-medium px-2 py-2">Fare from</th>
+                  <th scope="col" className="px-2 py-2"><span className="sr-only">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => {
+                  const first = it.legs[0];
+                  const last = it.legs[it.legs.length - 1];
+                  return (
+                    <tr key={it.id} className="border-t border-[var(--rw-border)] text-[var(--rw-text)]">
+                      <td className="px-4 py-2 font-medium max-w-[220px] truncate">
+                        {isChange(it) ? `Via ${first?.to_name || it.hub}` : `${first?.train_name} ${first?.train_no}`}
+                      </td>
+                      <td className="px-2 py-2 tabular-nums">{first ? `${fmt(legDep(first))} ${first.from}` : 'Not available'}</td>
+                      <td className="px-2 py-2 tabular-nums">{last ? `${fmt(legArr(last))} ${last.to}` : 'Not available'}</td>
+                      <td className="px-2 py-2">{it.total_duration_str || 'Not available'}</td>
+                      <td className="px-2 py-2">{isChange(it) ? `1 change${it.layover_str ? `, ${it.layover_str} wait` : ''}` : 'None'}</td>
+                      <td className="px-2 py-2 tabular-nums">{it.best_fare > 0 ? `₹${it.best_fare.toLocaleString('en-IN')}` : 'Not available'}</td>
+                      <td className="px-2 py-2 text-right">
+                        <button type="button" onClick={() => onRemove(it.id)} className="p-1 text-[var(--rw-muted)] hover:text-[var(--rw-text)]" aria-label="Remove from comparison">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Main results workspace
+// ---------------------------------------------------------------------------
+export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
+  const {
+    fromStation,
+    toStation,
+    journeyDate,
+    searchClass,
+    quota,
+    routes,
+    isSearching,
+    searchStatusText,
+    fetchedAt,
+    searchError,
+    editOpen,
+    onEditSearch,
+    editPanel,
+    onSelectDate,
+    onRefresh,
+    ...handlers
+  } = props;
+
+  const [view, setView] = useState<RouteView>('BEST');
+  const [sortBy, setSortBy] = useState<SortKey>('SCORE');
+  const [filters, setFilters] = useState<ResultFilters>({ ...DEFAULT_FILTERS, travelClass: searchClass });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [visible, setVisible] = useState(PAGE);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Keep the class filter in step with the class chosen in the search.
+  useEffect(() => {
+    setFilters((f) => ({ ...f, travelClass: searchClass }));
+  }, [searchClass]);
+
+  // New results: clear selections that refer to old options.
+  useEffect(() => {
+    setCompareIds([]);
+    setExpandedId(null);
+    setVisible(PAGE);
+  }, [routes]);
+
+  useEffect(() => {
+    setVisible(PAGE);
+  }, [view, sortBy, filters]);
+
+  // Re-render the freshness label every 30 seconds.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => setNow(Date.now()), [fetchedAt]);
+
+  const hubs = useMemo(() => {
+    const m = new Map<string, string | null | undefined>();
+    routes.forEach((r) => {
+      if (r.type === '1_TRANSFER' && r.hub) m.set(r.hub, r.legs[0]?.to_name);
+    });
+    return Array.from(m, ([code, name]) => ({ code, name }));
+  }, [routes]);
+
+  // Apply panel filters (everything except the Direct / 1 change view).
+  const filtered = useMemo(() => {
+    const f = filters;
+    const q = f.trainText.toLowerCase().trim();
+    return routes.filter((it) => {
+      if (!f.includeTicketTricks && it.lifehack_type) return false;
+      if (f.onlyAvailable && it.booking_confidence !== 'CONFIRMED') return false;
+      if (f.category !== 'ALL') {
+        const ok = it.primary_category === f.category || it.legs.some((l) => l.category?.category === f.category);
+        if (!ok) return false;
+      }
+      if (f.hub !== 'ALL' && it.hub !== f.hub) return false;
+      if (f.sameStationOnly && it.inter_station_transfer) return false;
+      if (f.minLayoverMinutes > 0 && it.type === '1_TRANSFER' && it.layover_minutes < f.minLayoverMinutes) return false;
+      if (f.travelClass !== 'ALL' && !it.legs.every((l) => Object.keys(l.seats || {}).includes(f.travelClass))) return false;
+      if (f.maxDurationHours > 0 && (!it.total_duration_minutes || it.total_duration_minutes > f.maxDurationHours * 60)) return false;
+      if (f.maxFare > 0 && (!(it.best_fare > 0) || it.best_fare > f.maxFare)) return false;
+      if (f.departure !== 'ALL' && it.legs[0]) {
+        const hour = parseInt(legDep(it.legs[0]).split(':')[0], 10);
+        if (!Number.isNaN(hour)) {
+          if (f.departure === 'MORNING' && (hour < 4 || hour >= 12)) return false;
+          if (f.departure === 'AFTERNOON' && (hour < 12 || hour >= 17)) return false;
+          if (f.departure === 'NIGHT' && hour < 17 && hour >= 4) return false;
+        }
+      }
+      if (q && !it.legs.some((l) => l.train_no.toLowerCase().includes(q) || l.train_name.toLowerCase().includes(q))) return false;
+      return true;
+    });
+  }, [routes, filters]);
+
+  const counts = useMemo(
+    () => ({
+      BEST: filtered.length,
+      DIRECT: filtered.filter((r) => !isChange(r)).length,
+      CHANGE: filtered.filter(isChange).length,
+    }),
+    [filtered]
+  );
+
+  const shown = useMemo(() => {
+    const list = filtered.filter((r) => (view === 'DIRECT' ? !isChange(r) : view === 'CHANGE' ? isChange(r) : true));
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === 'DURATION') return (a.total_duration_minutes || 1e9) - (b.total_duration_minutes || 1e9);
+      if (sortBy === 'FARE') return (a.best_fare > 0 ? a.best_fare : 1e9) - (b.best_fare > 0 ? b.best_fare : 1e9);
+      if (sortBy === 'DEPARTURE') return depSortKey(a).localeCompare(depSortKey(b));
+      return a.rank - b.rank;
+    });
+    return sorted;
+  }, [filtered, view, sortBy]);
+
+  const activeFilterCount = countActiveFilters(filters, searchClass);
+  const compareItems = compareIds.map((id) => routes.find((r) => r.id === id)).filter(Boolean) as RouteItinerary[];
+
+  const toggleCompare = useCallback((id: string) => {
+    setCompareIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= MAX_COMPARE ? ids : [...ids, id]));
+  }, []);
+
+  const fetchedMs = fetchedAt ? Date.parse(fetchedAt) : NaN;
+  const isStale = !Number.isNaN(fetchedMs) && now - fetchedMs > STALE_AFTER_MIN * 60000;
+  const freshness = timeAgo(fetchedAt, now);
+
+  const quotaName = IRCTC_QUOTAS.find((q) => q.code === quota)?.label.replace(/\s*\(.*\)$/, '') || quota;
+  const routeLine = `${fromStation?.name || fromStation?.code || ''} → ${toStation?.name || toStation?.code || ''}`;
+
+  const segBtn = (id: RouteView, label: string) => (
+    <button
+      key={id}
+      type="button"
+      aria-pressed={view === id}
+      onClick={() => setView(id)}
+      className={`shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors ${
+        view === id
+          ? 'bg-[var(--rw-primary)] border-[var(--rw-primary)] text-white font-semibold'
+          : 'bg-[var(--rw-card)] border-[var(--rw-border)] text-[var(--rw-text)] hover:border-[var(--rw-primary)]'
+      }`}
+    >
+      {label} · {isSearching ? '…' : counts[id]}
+    </button>
+  );
+
+  const summaryField = ({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) => (
+    <div className={`min-w-0 ${className}`}>
+      <span className="block text-[11px] font-medium uppercase tracking-wide text-[var(--rw-muted)] mb-1">{label}</span>
+      <span className="block text-[15px] sm:text-[16px] font-medium text-[var(--rw-text)] truncate">{children}</span>
+    </div>
+  );
+
+  const station = ({ s }: { s: StationItem | null }) => (
+    <span className="flex items-center gap-2 min-w-0">
+      <span className="truncate font-semibold">{s?.name || 'Not set'}</span>
+      {s?.code && (
+        <span className="shrink-0 text-[12px] font-medium px-2 py-0.5 rounded-full bg-[var(--rw-chip)] text-[var(--rw-muted)]">{s.code}</span>
+      )}
+    </span>
+  );
+
+  return (
+    <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7" style={{ paddingBottom: compareItems.length >= 2 ? 300 : 40 }}>
+      {/* 2. Journey summary strip */}
+      <section
+        aria-label="Your search"
+        className="sticky top-2 z-30 rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_2px_10px_rgba(27,41,66,0.05)] px-4 sm:px-6 py-3 sm:py-4"
+      >
+        {/* Mobile: compact two-line summary */}
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-[var(--rw-text)] truncate">
+              {fromStation?.code} <ArrowRight className="inline w-3.5 h-3.5 mx-0.5 text-[var(--rw-primary)]" aria-label="to" /> {toStation?.code}
+              <span className="font-normal text-[var(--rw-muted)]"> · {routeLine}</span>
+            </p>
+            <p className="text-[13px] text-[var(--rw-muted)] truncate">
+              {formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
+            </p>
+          </div>
+          <button type="button" onClick={onEditSearch} aria-expanded={editOpen} className="rw-btn-secondary shrink-0 h-10 px-4 rounded-xl text-[14px] font-semibold">
+            {editOpen ? 'Close' : 'Edit'}
+          </button>
+        </div>
+        {/* Tablet and desktop */}
+        <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-4 min-w-0 flex-[3_1_440px]">
+            {summaryField({ label: "From", className: "flex-1", children: <>
+              {station({ s: fromStation })}
+            </> })}
+            <ArrowRight className="w-5 h-5 shrink-0 mt-4 text-[var(--rw-primary)]" aria-hidden="true" />
+            {summaryField({ label: "To", className: "flex-1", children: <>
+              {station({ s: toStation })}
+            </> })}
+          </div>
+          <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
+          {summaryField({ label: "Journey date", className: "flex-[1_1_150px]", children: <>
+            {formatLongDate(journeyDate)}
+          </> })}
+          <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
+          {summaryField({ label: "Class", className: "flex-[1_1_130px]", children: <>
+            {classLabel(searchClass)}
+          </> })}
+          <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
+          {summaryField({ label: "Quota", className: "flex-[1_1_110px]", children: <>
+            {quotaName}
+          </> })}
+          <button
+            type="button"
+            onClick={onEditSearch}
+            aria-expanded={editOpen}
+            className="rw-btn-secondary shrink-0 h-11 px-6 rounded-xl text-[15px] font-semibold ml-auto"
+          >
+            {editOpen ? 'Close' : 'Edit search'}
+          </button>
+        </div>
+      </section>
+
+      {editOpen && <div className="mt-3">{editPanel}</div>}
+
+      {/* 3. Heading and data freshness */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-7 sm:mt-8 mb-4">
+        <div>
+          <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[var(--rw-text)] leading-tight">Choose your train</h1>
+          <p className="text-[14px] text-[var(--rw-muted)] mt-1" aria-live="polite">
+            {isSearching
+              ? `Searching ${routeLine}…`
+              : searchError
+              ? `Couldn't load options for ${routeLine}`
+              : `${routes.length} ${routes.length === 1 ? 'option' : 'options'} for ${routeLine}`}
+          </p>
+        </div>
+        {!isSearching && freshness && (
+          <div
+            className={`self-start sm:self-auto inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] ${
+              isStale ? 'bg-[var(--rw-amber-soft)] text-[var(--rw-amber)]' : 'bg-[var(--rw-green-soft)] text-[var(--rw-green)]'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${isStale ? 'bg-[var(--rw-amber)]' : 'bg-[var(--rw-green)]'}`} aria-hidden="true" />
+            <span>
+              {isStale ? `Availability checked ${freshness}, may have changed` : `Availability checked ${freshness}`}
+            </span>
+            {isStale && (
+              <button type="button" onClick={onRefresh} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2">
+                <RefreshCw className="w-3 h-3" aria-hidden="true" /> Refresh
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Date selector */}
+      {fromStation && toStation && (
+        <DateSelector
+          fromCode={fromStation.code}
+          toCode={toStation.code}
+          selected={journeyDate}
+          quota={quota}
+          disabled={isSearching}
+          onSelect={onSelectDate}
+        />
+      )}
+
+      {/* 5. Route controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-5 mb-4">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Route type">
+          {segBtn('BEST', 'Best options')}
+          {segBtn('DIRECT', 'Direct')}
+          {segBtn('CHANGE', '1 change')}
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            aria-haspopup="dialog"
+            className="rw-btn-secondary h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 shrink-0"
+          >
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[var(--rw-primary)] text-white text-[11px]">
+                {activeFilterCount}
+                <span className="sr-only"> active</span>
+              </span>
+            )}
+          </button>
+          <label className="flex-1 md:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
+            <span className="text-[13px] text-[var(--rw-muted)] shrink-0">Sort by</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="flex-1 min-w-0 bg-transparent text-[14px] font-medium text-[var(--rw-text)] focus:outline-none"
+            >
+              <option value="SCORE">Recommended</option>
+              <option value="DEPARTURE">Earliest departure</option>
+              <option value="DURATION">Shortest journey</option>
+              <option value="FARE">Lowest fare</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {/* 6. Results list */}
+      <div className="space-y-4" aria-busy={isSearching}>
+        {isSearching ? (
+          <>
+            <p className="text-[13px] text-[var(--rw-muted)]" role="status">
+              {searchStatusText || 'Checking trains and availability…'}
+            </p>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-5 space-y-4 rw-skeleton">
+                <div className="h-5 w-64 max-w-full rounded bg-[var(--rw-chip)]" />
+                <div className="h-14 rounded-xl bg-[var(--rw-chip)]" />
+              </div>
+            ))}
+          </>
+        ) : searchError ? (
+          <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
+            <AlertCircle className="w-7 h-7 mx-auto text-[var(--rw-red)]" aria-hidden="true" />
+            <h2 className="mt-2 text-[17px] font-semibold text-[var(--rw-text)]">We couldn't load train options</h2>
+            <p className="mt-1 text-[14px] text-[var(--rw-muted)]">{searchError}</p>
+            <button type="button" onClick={onRefresh} className="mt-4 rw-btn-primary">
+              Try again
+            </button>
+          </div>
+        ) : shown.length === 0 ? (
+          <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
+            <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">
+              {routes.length === 0 ? 'No trains found for this date' : 'No options match your filters'}
+            </h2>
+            <p className="mt-1 text-[14px] text-[var(--rw-muted)]">
+              {routes.length === 0 ? 'Try another date above, or edit your search.' : 'Try fewer filters or a different route type.'}
+            </p>
+            {routes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilters({ ...DEFAULT_FILTERS, travelClass: 'ALL' });
+                  setView('BEST');
+                }}
+                className="mt-4 rw-btn-secondary h-10 px-5 rounded-xl text-[14px] font-semibold"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {shown.slice(0, visible).map((it) => (
+              <ResultCard
+                key={it.id}
+                itinerary={it}
+                searchedClass={searchClass}
+                quota={quota}
+                compared={compareIds.includes(it.id)}
+                compareDisabled={compareIds.length >= MAX_COMPARE}
+                onToggleCompare={() => toggleCompare(it.id)}
+                expanded={expandedId === it.id}
+                onToggleDetails={() => setExpandedId((cur) => (cur === it.id ? null : it.id))}
+                {...handlers}
+              />
+            ))}
+            {visible < shown.length && (
+              <div className="flex flex-col items-center gap-1.5 pt-2">
+                <button type="button" onClick={() => setVisible((v) => v + 10)} className="rw-btn-secondary h-10 px-6 rounded-xl text-[14px] font-semibold">
+                  Show more options
+                </button>
+                <span className="text-[12px] text-[var(--rw-muted)]">
+                  Showing {Math.min(visible, shown.length)} of {shown.length}
+                </span>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <footer className="mt-10 pt-4 border-t border-[var(--rw-border)] flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--rw-muted)]">
+        <span>
+          Availability and fares come from live railway data and can change. Always confirm on IRCTC before booking. IRCTC Agent is an independent
+          project, not affiliated with Indian Railways or IRCTC.
+        </span>
+        <span className="shrink-0">IRCTC Agent · Search results</span>
+      </footer>
+
+      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
+
+      {compareItems.length >= 2 && (
+        <CompareTray items={compareItems} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClear={() => setCompareIds([])} />
+      )}
+    </div>
+  );
+};
+

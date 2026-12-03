@@ -26,6 +26,12 @@ export interface TrainLeg {
   dep_time_only?: string;
   arr_time_only?: string;
   day_of_journey?: string;
+  /** Departure calendar date, YYYY-MM-DD (from the API). */
+  dep_date?: string;
+  /** Arrival calendar date, YYYY-MM-DD (from the API). */
+  arr_date?: string;
+  from_name?: string | null;
+  to_name?: string | null;
   duration: string;
   alt_from: string[];
   alt_to: string[];

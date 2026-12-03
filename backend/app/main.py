@@ -9,7 +9,7 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 _current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -195,6 +195,9 @@ async def search_routes(
             "total_evaluated": len(ranked),
             "total_confirmed": confirmed_count,
             "lowest_fare": lowest_fare,
+            # When this availability data was fetched from the source (UTC, ISO-8601).
+            # Cached responses keep the original time so the UI can show real freshness.
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
             "routes": serialized
         }
         await search_cache.set(cache_key, res_payload, ttl=300)

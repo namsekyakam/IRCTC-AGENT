@@ -75,7 +75,6 @@ export const TatkalAdvisorModal: React.FC<TatkalAdvisorModalProps> = ({ onClose 
   const diff = openTime.getTime() - now;
   const isOpen = diff <= 0;
   const isAC = AC_CLASSES.includes(selectedClass);
-  const surcharge = SURCHARGES[selectedClass];
 
   const openLabel = isAC ? '10:00 AM IST' : '11:00 AM IST';
 

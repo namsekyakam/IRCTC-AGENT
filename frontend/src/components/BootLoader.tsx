@@ -53,7 +53,7 @@ export const BootLoader: React.FC<BootLoaderProps> = ({ onComplete }) => {
       <div className="max-w-xs w-full px-6 flex flex-col items-center space-y-6">
         {/* Brand Mark */}
         <div className="relative">
-          <img src="/logo-icon.png" alt="IRCTC AGENT" className="w-16 h-16 object-contain animate-pulse" />
+          <img src="/favicon.svg" alt="IRCTC AGENT" className="w-16 h-16 object-contain animate-pulse" />
           <div className="absolute -inset-1 rounded-xl border border-zinc-300 dark:border-zinc-700 -z-10 animate-ping opacity-30" />
         </div>
 

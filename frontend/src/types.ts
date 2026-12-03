@@ -32,6 +32,7 @@ export interface TrainLeg {
   alt_from: string[];
   alt_to: string[];
   seats: Record<string, string>;
+  predictions?: Record<string, string>;
   fares: Record<string, number>;
 }
 

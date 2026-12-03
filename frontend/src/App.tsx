@@ -36,6 +36,12 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { SearchStatePanel } from './components/SearchStatePanel';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { ToastProvider, useToast } from './components/Toast';
+import { TatkalAdvisorModal } from './components/TatkalAdvisorModal';
+import { WaitlistExplainerModal } from './components/WaitlistExplainerModal';
+import { ChartCountdownModal } from './components/ChartCountdownModal';
+import { FeatureHub } from './components/FeatureHub';
+import { VacancyFinderModal } from './components/VacancyFinderModal';
+import { MultiDateCalendarModal } from './components/MultiDateCalendarModal';
 import { useTheme } from './context/ThemeContext';
 import { searchRoutesREST, searchStations, SearchError } from './services/api';
 import type { ProviderStatus, SearchErrorKind } from './services/api';
@@ -155,6 +161,13 @@ const MainApp: React.FC = () => {
   const [textFilter, setTextFilter] = useState('');
   const [isPnrModalOpen, setIsPnrModalOpen] = useState(false);
   const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
+  const [isTatkalOpen, setIsTatkalOpen] = useState(false);
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
+  const [isChartCountdownOpen, setIsChartCountdownOpen] = useState(false);
+  const [isVacancyFinderOpen, setIsVacancyFinderOpen] = useState(false);
+  const [isMultiDateOpen, setIsMultiDateOpen] = useState(false);
+  const [isStandaloneCoachOpen, setIsStandaloneCoachOpen] = useState(false);
+  const [isStandaloneFareOpen, setIsStandaloneFareOpen] = useState(false);
 
   // Advanced Filters
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -644,6 +657,23 @@ const MainApp: React.FC = () => {
                 />
               }
             />
+          )}
+          {!hasSearched && (
+            <div className="max-w-5xl mx-auto px-4 sm:px-6">
+              <FeatureHub
+                onOpenPnr={() => setIsPnrModalOpen(true)}
+                onOpenTrack={() => setIsTrackModalOpen(true)}
+                onOpenAgent={() => setActiveMode('AGENT')}
+                onOpenTatkal={() => setIsTatkalOpen(true)}
+                onOpenWaitlist={() => setIsWaitlistOpen(true)}
+                onOpenChart={() => setIsChartCountdownOpen(true)}
+                onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onOpenVacancy={() => setIsVacancyFinderOpen(true)}
+                onOpenCoachLayout={() => setIsStandaloneCoachOpen(true)}
+                onOpenFareBreakdown={() => setIsStandaloneFareOpen(true)}
+                onOpenMultiDate={() => setIsMultiDateOpen(true)}
+              />
+            </div>
           )}
           <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
             {/* Search Control Card with Glass Panel (shown once a search has been made, to refine it) */}
@@ -1359,6 +1389,30 @@ const MainApp: React.FC = () => {
             toName={toStation?.name || activeExportShare.destination}
             doj={journeyDate}
             onClose={() => setActiveExportShare(null)}
+          />
+        )}
+
+        {isTatkalOpen && <TatkalAdvisorModal onClose={() => setIsTatkalOpen(false)} />}
+        {isWaitlistOpen && <WaitlistExplainerModal onClose={() => setIsWaitlistOpen(false)} />}
+        {isChartCountdownOpen && <ChartCountdownModal onClose={() => setIsChartCountdownOpen(false)} />}
+        {isVacancyFinderOpen && <VacancyFinderModal onClose={() => setIsVacancyFinderOpen(false)} />}
+        {isMultiDateOpen && <MultiDateCalendarModal onClose={() => setIsMultiDateOpen(false)} />}
+        {isStandaloneCoachOpen && (
+          <CoachSeatVisualizerModal
+            trainNo=""
+            trainName=""
+            isOpen={true}
+            onClose={() => setIsStandaloneCoachOpen(false)}
+          />
+        )}
+        {isStandaloneFareOpen && (
+          <FareBreakdownModal
+            isOpen={true}
+            fare={0}
+            travelClass="3A"
+            trainNo=""
+            trainName=""
+            onClose={() => setIsStandaloneFareOpen(false)}
           />
         )}
 

@@ -287,6 +287,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
               const isAvail = status.includes('AVAILABLE') && !/\bWL\b|REGRET|NOT AVAILABLE/.test(status);
               const isRacSeat = status.includes('RAC');
               const fare = leg.fares?.[cls];
+              const prediction = leg.predictions?.[cls];
               const classLink = itineraryLink(leg.train_no, leg.from, leg.to, cls);
               return (
                 <div
@@ -309,6 +310,18 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
                   >
                     {status}
                   </span>
+                  {prediction && !isAvail && (
+                    <span
+                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md w-fit"
+                      title="Estimate based on historical patterns"
+                      style={{
+                        backgroundColor: /high|very/i.test(prediction) ? 'color-mix(in srgb, var(--success) 12%, transparent)' : /low/i.test(prediction) ? 'color-mix(in srgb, var(--signal) 12%, transparent)' : 'color-mix(in srgb, var(--muted) 12%, transparent)',
+                        color: /high|very/i.test(prediction) ? 'var(--success)' : /low/i.test(prediction) ? 'var(--signal)' : 'var(--muted)',
+                      }}
+                    >
+                      {prediction}
+                    </span>
+                  )}
                   <div className="flex items-center justify-between pt-1 mt-auto border-t border-zinc-100 dark:border-zinc-800">
                     {fare && onOpenFareBreakdown ? (
                       <button

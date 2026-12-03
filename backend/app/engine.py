@@ -802,6 +802,11 @@ class PublicSearchEngine:
                         for cls, cinfo in l.availability.items()
                         if cinfo.get("raw_status")
                     },
+                    "predictions": {
+                        cls: cinfo["prediction"]
+                        for cls, cinfo in l.availability.items()
+                        if cinfo.get("prediction")
+                    },
                     "fares": l.fares_by_class
                 }
                 for l in it.legs

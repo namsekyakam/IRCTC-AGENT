@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: irctc-agent-backend
+    runtime: docker
+    dockerfilePath: backend/Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: free
+    envVars:
+      - key: PORT
+        value: "8000"

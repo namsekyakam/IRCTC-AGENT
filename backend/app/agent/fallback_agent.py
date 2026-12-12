@@ -6,36 +6,36 @@ no external LLM API key (OpenAI/Gemini/Ollama) is configured.
 
 import re
 from datetime import datetime, timedelta
-from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
+
 
 try:
     from app.agent.tools import (
         search_trains,
-        resolve_station,
         get_train_schedule,
         get_multi_date_availability,
         get_charting_status,
         web_search_rail_intel,
         resolve_station_code,
         CITY_TO_DEFAULT_CODE,
-        STATE_TO_PRIMARY_HUBS,
         deduplicate_routes,
     )
-    from app.engine import normalize_date_ddmmyyyy
 except ImportError:
     from backend.app.agent.tools import (
         search_trains,
-        resolve_station,
         get_train_schedule,
         get_multi_date_availability,
         get_charting_status,
         web_search_rail_intel,
         resolve_station_code,
         CITY_TO_DEFAULT_CODE,
-        STATE_TO_PRIMARY_HUBS,
         deduplicate_routes,
     )
-    from backend.app.engine import normalize_date_ddmmyyyy
 
 MONTHS = {
     "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
@@ -48,7 +48,7 @@ MONTHS = {
 def parse_date_from_text(text: str) -> Optional[str]:
     """Extracts a travel date from natural text query including slang/abbreviations."""
     lower = text.lower()
-    now = datetime.now()
+    now = now_ist()
 
     # Day after tomorrow slang
     if any(w in lower for w in ["day after tomorrow", "dat", "day after tmrw", "day after tomor"]):
@@ -109,7 +109,7 @@ def parse_date_from_text(text: str) -> Optional[str]:
 def parse_date_range_from_text(text: str) -> Optional[Tuple[str, str]]:
     """Extracts date range e.g. 'from 26 dec to 31 dec' or '26 to 31 dec'."""
     lower = text.lower()
-    now = datetime.now()
+    now = now_ist()
     match = re.search(
         r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+([a-zA-Z]{3,9}))?\s+to\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-zA-Z]{3,9})(?:\s+(\d{4}))?\b",
         lower,
@@ -345,7 +345,7 @@ class SmartFallbackAgent:
                         prev_date = m_stn.group(3)
 
         # Dynamic time-of-day greeting
-        hour = datetime.now().hour
+        hour = now_ist().hour
         time_greeting = "Good morning" if 5 <= hour < 12 else "Good afternoon" if 12 <= hour < 17 else "Good evening"
 
         # Check if user says "another one", "one more", "tell another", "aanother one"
@@ -577,7 +577,7 @@ class SmartFallbackAgent:
         if "chart" in lower or "charting" in lower:
             time_match = re.search(r"\b(\d{1,2}:\d{2})\b", text)
             dep_time = time_match.group(1) if time_match else "18:00"
-            date = parse_date_from_text(text) or datetime.now().strftime("%d-%m-%Y")
+            date = parse_date_from_text(text) or now_ist().strftime("%d-%m-%Y")
             steps.append({
                 "label": f"Calculating IRCTC charting timeline for departure at {dep_time} on {date}",
                 "type": "tool_call",
@@ -589,7 +589,7 @@ class SmartFallbackAgent:
             reply = (
                 f"### 🕒 IRCTC Charting Rules & Vacancy Window\n\n"
                 f"• **Departure Time:** `{chart_info.get('scheduled_departure')}`\n"
-                f"• **First Chart Prep:** `{chart_info.get('first_chart_time')}` (approx 4 hours prior)\n"
+                f"• **First Chart Prep:** `{chart_info.get('first_chart_time')}` (previous evening at 20:00 for 05:01-14:00 departures, otherwise about 10 hours prior)\n"
                 f"• **Second Chart Prep:** `{chart_info.get('second_chart_time')}` (approx 30 mins prior)\n"
                 f"• **Status:** **{chart_info.get('status_label')}**\n\n"
                 f"💡 **Tip:** {chart_info.get('guidance_tip')}"
@@ -638,7 +638,7 @@ class SmartFallbackAgent:
         if any(k in lower for k in ["compare", "multi date", "next 5 days", "calendar", "which day"]):
             from_raw, to_raw = extract_station_pair(text)
             if from_raw and to_raw:
-                date = parse_date_from_text(text) or (datetime.now() + timedelta(days=1)).strftime("%d-%m-%Y")
+                date = parse_date_from_text(text) or (now_ist() + timedelta(days=1)).strftime("%d-%m-%Y")
                 steps.append({
                     "label": f"Checking 5-day availability window for {from_raw.upper()} → {to_raw.upper()}",
                     "type": "tool_call",
@@ -750,7 +750,7 @@ class SmartFallbackAgent:
                 }
 
         date_range = parse_date_range_from_text(text)
-        date = (date_range[0] if date_range else None) or parse_date_from_text(text) or prev_date or (datetime.now() + timedelta(days=1)).strftime("%d-%m-%Y")
+        date = (date_range[0] if date_range else None) or parse_date_from_text(text) or prev_date or (now_ist() + timedelta(days=1)).strftime("%d-%m-%Y")
         budget = parse_budget_from_text(text)
         pref_class = parse_class_from_text(text)
         quota = parse_quota_from_text(text)

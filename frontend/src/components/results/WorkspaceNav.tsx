@@ -21,15 +21,20 @@ interface WorkspaceNavProps {
   /** 'hero' renders a transparent bar with light text, for use on top of the homepage photo. */
   variant?: 'workspace' | 'hero';
   activeLabel?: string;
+  /** Which page is showing: the first nav link is highlighted only on the search pages. */
+  page?: 'search' | 'agent' | 'seathop';
+  /** Number of seat alerts whose seats have opened up (shown as a badge on Tools). */
+  toolsBadge?: number;
 }
 
 /** Small click-outside / Escape aware dropdown. */
-const Dropdown: React.FC<{ label: string; short?: string; children: (close: () => void) => React.ReactNode; align?: 'left' | 'right' }> = ({
-  label,
-  short,
-  children,
-  align = 'left',
-}) => {
+const Dropdown: React.FC<{
+  label: string;
+  short?: string;
+  children: (close: () => void) => React.ReactNode;
+  align?: 'left' | 'right';
+  badge?: number;
+}> = ({ label, short, children, align = 'left', badge = 0 }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -55,6 +60,11 @@ const Dropdown: React.FC<{ label: string; short?: string; children: (close: () =
           </>
         ) : (
           label
+        )}
+        {badge > 0 && (
+          <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--rw-green)] text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${badge} new`}>
+            {badge}
+          </span>
         )}
         <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
@@ -87,6 +97,8 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
   onAiAgent,
   variant = 'workspace',
   activeLabel = 'Search',
+  page = 'search',
+  toolsBadge = 0,
 }) => (
   <header className={variant === 'hero' ? 'rw-nav-hero relative z-20 no-print' : 'bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print'}>
     <div className={`${variant === 'hero' ? 'px-4 sm:px-8' : 'max-w-[1180px] mx-auto px-4 sm:px-6'} h-16 flex items-center gap-3 sm:gap-6`}>
@@ -99,9 +111,20 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
       </button>
 
       <nav aria-label="Main" className="flex-1 flex items-center justify-start sm:justify-center gap-0 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
-        <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active hidden sm:inline-flex">
-          {activeLabel}
-        </button>
+        {page === 'search' ? (
+          <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+            {activeLabel}
+          </button>
+        ) : (
+          <button type="button" onClick={onSearch} className="rw-nav-link hidden sm:inline-flex">
+            Search
+          </button>
+        )}
+        {page === 'seathop' && (
+          <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+            Seat-hop finder
+          </span>
+        )}
         <Dropdown label="My journeys" short="Journeys">
           {(close) =>
             recent.length === 0 ? (
@@ -130,7 +153,7 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
         <button type="button" onClick={onPnr} className="rw-nav-link whitespace-nowrap">
           PNR<span className="hidden sm:inline">&nbsp;status</span>
         </button>
-        <Dropdown label="Tools" align="right">
+        <Dropdown label="Tools" align="right" badge={toolsBadge}>
           {(close) =>
             tools.map((t) => (
               <MenuItem
@@ -151,6 +174,7 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
         <button
           type="button"
           onClick={onAiAgent}
+          aria-current={page === 'agent' ? 'page' : undefined}
           className="rw-ai-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-[13px] font-semibold"
           title="Ask the AI agent"
         >

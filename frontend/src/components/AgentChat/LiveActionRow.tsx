@@ -85,7 +85,7 @@ function getToolMeta(step: AgentStep) {
       title: 'Route Pathfinder',
       subtitle: 'Direct, Transfers & Splits',
       icon: Train,
-      accent: 'text-orange-500 bg-orange-500/10 border-orange-500/20',
+      accent: 'text-[var(--rw-primary)] bg-[var(--rw-primary-soft)] border-[var(--rw-primary)]',
       badge: 'PATHFINDER',
     };
   }
@@ -134,11 +134,11 @@ export const LiveActionRow: React.FC<LiveActionRowProps> = ({
         >
           <span className="relative flex h-2 w-2 shrink-0">
             {isStreaming && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--rw-primary)] opacity-75" />
             )}
             <span
               className={`relative inline-flex rounded-full h-2 w-2 ${
-                isStreaming ? 'bg-orange-500' : 'bg-emerald-500'
+                isStreaming ? 'bg-[var(--rw-primary)]' : 'bg-emerald-500'
               }`}
             />
           </span>
@@ -166,11 +166,11 @@ export const LiveActionRow: React.FC<LiveActionRowProps> = ({
         <div className="flex items-center gap-2">
           <span className="relative flex h-2 w-2">
             {isStreaming && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--rw-primary)] opacity-75" />
             )}
             <span
               className={`relative inline-flex rounded-full h-2 w-2 ${
-                isStreaming ? 'bg-orange-500' : 'bg-emerald-500'
+                isStreaming ? 'bg-[var(--rw-primary)]' : 'bg-emerald-500'
               }`}
             />
           </span>
@@ -208,7 +208,7 @@ export const LiveActionRow: React.FC<LiveActionRowProps> = ({
               key={step.id || `step-${idx}`}
               className={`flex-none w-56 sm:w-64 flex flex-col justify-between p-2.5 rounded-xl border transition-all ${
                 isActive
-                  ? 'bg-orange-500/5 dark:bg-orange-500/10 border-orange-500/40 shadow-xs ring-1 ring-orange-500/20'
+                  ? 'bg-[var(--rw-primary-soft)] dark:bg-[var(--rw-primary-soft)] border-[var(--rw-primary)] shadow-xs ring-1 ring-[var(--rw-primary-soft)]'
                   : isError
                   ? 'bg-rose-500/5 dark:bg-rose-500/10 border-rose-500/40'
                   : 'bg-white dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700/60 shadow-2xs'
@@ -235,7 +235,7 @@ export const LiveActionRow: React.FC<LiveActionRowProps> = ({
                 {/* Status indicator */}
                 <div className="shrink-0">
                   {isActive ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-orange-600 dark:text-orange-400 bg-orange-500/10 border border-orange-500/20 px-1.5 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-[var(--rw-primary)] dark:text-[var(--rw-primary)] bg-[var(--rw-primary-soft)] border border-[var(--rw-primary)] px-1.5 py-0.5 rounded-full">
                       <Loader2 className="w-2.5 h-2.5 animate-spin" />
                       Live
                     </span>

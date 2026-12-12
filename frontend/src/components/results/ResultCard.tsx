@@ -23,7 +23,7 @@ export interface ResultCardHandlers {
   onOpenSchedule: (trainNo: string, trainName: string, boarding: string, alighting: string, view?: 'LIST' | 'MAP' | 'LIVE') => void;
   onOpenCoachLayout: (trainNo: string, trainName: string) => void;
   onOpenFareBreakdown: (fare: number, travelClass: string, trainNo: string, trainName: string) => void;
-  onOpenWatchdog: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string) => void;
+  onOpenWatchdog: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string, legDate?: string) => void;
   onOpenExportShare: (itinerary: RouteItinerary) => void;
 }
 
@@ -371,7 +371,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
             type="button"
             className="rw-btn-ghost"
             onClick={() =>
-              onOpenWatchdog(leg.train_no, leg.train_name, leg.from, leg.to, searchedClass !== 'ALL' ? searchedClass : it.best_fare_class || Object.keys(leg.seats || {})[0] || '3A')
+              onOpenWatchdog(leg.train_no, leg.train_name, leg.from, leg.to, searchedClass !== 'ALL' ? searchedClass : it.best_fare_class || Object.keys(leg.seats || {})[0] || '3A', leg.dep_date)
             }
           >
             <Bell className="w-4 h-4" aria-hidden="true" /> Seat alert

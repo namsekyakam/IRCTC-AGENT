@@ -7,8 +7,6 @@ import {
   X,
   Sun,
   Moon,
-  Zap,
-  RotateCcw,
   Menu,
   Clock as ClockIcon,
 } from 'lucide-react';
@@ -17,24 +15,25 @@ import { HeroSection } from './components/HeroSection';
 import { IRCTC_QUOTAS } from './constants';
 import { PnrStatusModal } from './components/PnrStatusModal';
 import { TrackTrainModal } from './components/TrackTrainModal';
-import { AmbientRouteCanvas } from './components/AmbientRouteCanvas';
 import { BootLoader } from './components/BootLoader';
 import { TrainScheduleModal } from './components/TrainScheduleModal';
 import { CoachSeatVisualizerModal } from './components/CoachSeatVisualizerModal';
 import { FareBreakdownModal } from './components/FareBreakdownModal';
 import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
-const InteractiveTrainCanvas = React.lazy(() =>
-  import('./components/InteractiveTrainCanvas').then((m) => ({ default: m.InteractiveTrainCanvas }))
-);
+import { SeatAlertsModal } from './components/SeatAlertsModal';
+import { HomeHighlights } from './components/HomeHighlights';
+import { Modal } from './components/ui/Modal';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
 import { ResultsWorkspace } from './components/results/ResultsWorkspace';
 import { WorkspaceNav } from './components/results/WorkspaceNav';
 import { ToastProvider, useToast } from './components/Toast';
 import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
-import { searchRoutesREST, searchStations } from './services/api';
-import type { RouteItinerary, StationItem } from './types';
+import { searchRoutesREST, searchStations, checkSeatAlerts } from './services/api';
+import type { RouteItinerary, StationItem, WatchdogAlertItem } from './types';
+import { localIsoDate, localIsoDateOffset } from './utils/time';
+import { loadSeatAlerts, saveSeatAlerts, removeSeatAlert, isAlertExpired } from './utils/seatAlerts';
 
 interface RecentSearchItem {
   from: StationItem;
@@ -43,12 +42,8 @@ interface RecentSearchItem {
 }
 
 function getTomorrowDateStr(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
+  return localIsoDateOffset(1);
 }
-
-const TODAY_ISO = new Date().toISOString().split('T')[0];
 
 function formatDateToDDMMYYYY(dateStr: string): string {
   if (!dateStr) return '';
@@ -165,6 +160,7 @@ const MainApp: React.FC = () => {
     fromStn: string;
     toStn: string;
     travelClass: string;
+    date?: string;
   } | null>(null);
 
   const [activeExportShare, setActiveExportShare] = useState<RouteItinerary | null>(null);
@@ -173,35 +169,74 @@ const MainApp: React.FC = () => {
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
 
-  const handleBootComplete = useCallback(() => {
-    setIsBooting(false);
+  // Seat alerts (kept in this browser, checked while the site is open)
+  const [seatAlerts, setSeatAlerts] = useState<WatchdogAlertItem[]>(() => loadSeatAlerts());
+  const [isSeatAlertsOpen, setIsSeatAlertsOpen] = useState(false);
+  const [isCheckingAlerts, setIsCheckingAlerts] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setSeatAlerts(loadSeatAlerts());
+    window.addEventListener('seat-alerts-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('seat-alerts-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
-  // URL Query Sync on mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const fromCode = params.get('from');
-    const toCode = params.get('to');
-    const dateParam = params.get('date');
-    const quotaParam = params.get('quota');
-
-    if (quotaParam) setQuota(quotaParam);
-    if (dateParam) {
-      if (dateParam.includes('-') && dateParam.split('-')[0].length === 2) {
-        setJourneyDate(formatDDMMYYYYToISO(dateParam));
-      } else {
-        setJourneyDate(dateParam);
+  const runSeatAlertCheck = useCallback(
+    async (manual = false) => {
+      const current = loadSeatAlerts();
+      const toCheck = current.filter((a) => a.status !== 'TRIGGERED' && !isAlertExpired(a));
+      if (toCheck.length === 0) {
+        if (manual) showToast('Nothing to check right now.', 'info');
+        return;
       }
-    }
+      setIsCheckingAlerts(true);
+      try {
+        const checked = await checkSeatAlerts(toCheck);
+        const byId = new Map(checked.map((a) => [a.id, a]));
+        const merged = current.map((a) => {
+          const c = byId.get(a.id);
+          return c ? { ...a, status: c.status, last_checked: c.last_checked, last_seen_seats: c.last_seen_seats, triggered_at: c.triggered_at } : a;
+        });
+        saveSeatAlerts(merged);
+        const opened = checked.filter((a) => a.status === 'TRIGGERED');
+        opened.forEach((a) => {
+          const msg = `Seats open on ${a.train_no} (${a.from_stn} → ${a.to_stn}, ${a.travel_class}): ${a.last_seen_seats}`;
+          showToast(msg, 'success');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification('IRCTC Agent: seats are open', { body: msg, icon: '/favicon.svg' });
+            } catch {
+              // Some phones only allow notifications from a service worker.
+            }
+          }
+        });
+        if (manual && opened.length === 0) showToast('Checked. No change yet, we will keep watching.', 'info');
+      } catch {
+        if (manual) showToast("Couldn't check alerts right now. Please try again.", 'error');
+      } finally {
+        setIsCheckingAlerts(false);
+      }
+    },
+    [showToast]
+  );
 
-    if (fromCode && toCode) {
-      Promise.all([searchStations(fromCode), searchStations(toCode)])
-        .then(([fromMatches, toMatches]) => {
-          if (fromMatches && fromMatches.length > 0) setFromStation(fromMatches[0]);
-          if (toMatches && toMatches.length > 0) setToStation(toMatches[0]);
-        })
-        .catch(console.error);
-    }
+  // Check soon after opening the site, then every 10 minutes while it stays open.
+  useEffect(() => {
+    const first = window.setTimeout(() => runSeatAlertCheck(), 8000);
+    const every = window.setInterval(() => runSeatAlertCheck(), 10 * 60 * 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [runSeatAlertCheck]);
+
+  const openedAlertCount = seatAlerts.filter((a) => a.status === 'TRIGGERED' && !isAlertExpired(a)).length;
+
+  const handleBootComplete = useCallback(() => {
+    setIsBooting(false);
   }, []);
 
   // Load recent searches from localStorage
@@ -254,8 +289,8 @@ const MainApp: React.FC = () => {
     setSearchError(null);
     setIsEditOpen(false);
     window.history.replaceState(null, '', window.location.pathname);
-    showToast('Search reset successfully', 'info');
-  }, [showToast]);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   // Execute Search
   const executeSearch = useCallback(
@@ -286,6 +321,7 @@ const MainApp: React.FC = () => {
         date: formattedDate,
         quota: qCode,
       });
+      if (cls && cls !== 'ALL') urlParams.set('class', cls);
       window.history.replaceState(null, '', `?${urlParams.toString()}`);
 
       try {
@@ -317,6 +353,37 @@ const MainApp: React.FC = () => {
     executeSearch(fromStation, toStation, journeyDate, quota);
   };
 
+  // Shared links (?from=NDLS&to=BCT&date=20-12-2026) open straight into the results.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromCode = params.get('from')?.toUpperCase();
+    const toCode = params.get('to')?.toUpperCase();
+    const dateParam = params.get('date');
+    const quotaParam = params.get('quota')?.toUpperCase() || 'GN';
+    const classParam = params.get('class')?.toUpperCase() || 'ALL';
+    if (!fromCode || !toCode) return;
+
+    let iso = dateParam ? formatDDMMYYYYToISO(dateParam) : getTomorrowDateStr();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso < localIsoDate()) iso = getTomorrowDateStr();
+    const qCode = IRCTC_QUOTAS.some((q) => q.code === quotaParam) ? quotaParam : 'GN';
+    setJourneyDate(iso);
+    setQuota(qCode);
+    setSearchClass(classParam);
+
+    const pick = (list: StationItem[], code: string) => list.find((st) => st.code === code) || list[0];
+    Promise.all([searchStations(fromCode), searchStations(toCode)])
+      .then(([fromMatches, toMatches]) => {
+        const src = fromMatches.length ? pick(fromMatches, fromCode) : null;
+        const dst = toMatches.length ? pick(toMatches, toCode) : null;
+        setFromStation(src);
+        setToStation(dst);
+        if (src && dst) executeSearch(src, dst, iso, qCode, classParam);
+      })
+      .catch(() => showToast("Couldn't open that link. Please search again.", 'error'));
+    // Runs once on first load only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Date strip selection handler
   const handleDateStripSelect = (isoDate: string) => {
     setJourneyDate(isoDate);
@@ -331,8 +398,8 @@ const MainApp: React.FC = () => {
     onOpenCoachLayout: (no: string, name: string) => setActiveCoachTrain({ no, name }),
     onOpenFareBreakdown: (fare: number, cls: string, no: string, name: string) =>
       setActiveFareBreakdown({ fare, travelClass: cls, trainNo: no, trainName: name }),
-    onOpenWatchdog: (no: string, name: string, fromStn: string, toStn: string, cls: string) =>
-      setActiveWatchdog({ trainNo: no, trainName: name, fromStn, toStn, travelClass: cls }),
+    onOpenWatchdog: (no: string, name: string, fromStn: string, toStn: string, cls: string, legDate?: string) =>
+      setActiveWatchdog({ trainNo: no, trainName: name, fromStn, toStn, travelClass: cls, date: legDate }),
     onOpenExportShare: (itin: RouteItinerary) => setActiveExportShare(itin),
   };
 
@@ -340,207 +407,150 @@ const MainApp: React.FC = () => {
   const showHome = activeMode === 'OPTIMIZER' && !hasSearched;
 
   // Settings menu (shared by the home header and the results navigation)
+  const menuRow =
+    'w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-[14px] text-[var(--rw-text)] hover:bg-[var(--rw-bg)] transition cursor-pointer';
+  const menuValue = 'text-[12px] px-2 py-0.5 rounded-md bg-[var(--rw-chip)] text-[var(--rw-muted)] font-medium';
   const settingsMenu = (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setIsMenuOpen((prev) => !prev)}
+        title="Settings"
+        aria-label="Settings"
+        aria-expanded={isMenuOpen}
+        className="rw-settings-btn h-9 w-9 sm:w-auto sm:px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-text)] hover:border-[var(--rw-primary)] inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition"
+      >
+        {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+        <span className="hidden sm:inline">Settings</span>
+      </button>
 
-                <div className="relative" ref={menuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsMenuOpen((prev) => !prev)}
-                    title="Menu & Settings"
-                    aria-label="Toggle menu"
-                    className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-900 dark:hover:border-zinc-100 text-zinc-800 dark:text-zinc-200 transition bg-white dark:bg-zinc-900 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs relative z-50"
-                  >
-                    {isMenuOpen ? <X className="w-4 h-4 text-zinc-700 dark:text-zinc-300" /> : <Menu className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />}
-                    <span className="hidden sm:inline text-xs font-mono font-bold">Settings</span>
-                  </button>
+      {isMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/30 z-40 sm:hidden"
+          onClick={() => setIsMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-                  {/* Backdrop overlay on mobile */}
-                  {isMenuOpen && (
-                    <div
-                      className="fixed inset-0 bg-black/40 backdrop-blur-2xs z-40 sm:hidden"
-                      onClick={() => setIsMenuOpen(false)}
-                      aria-hidden="true"
-                    />
-                  )}
+      {isMenuOpen && (
+        <div className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] p-1.5 shadow-xl z-50 animate-slide-up">
+          <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">Display</p>
+          <button type="button" onClick={toggleTheme} className={menuRow}>
+            <span className="flex items-center gap-2.5">
+              {isDark ? <Sun className="w-4 h-4 text-[var(--rw-muted)]" /> : <Moon className="w-4 h-4 text-[var(--rw-muted)]" />}
+              Appearance
+            </span>
+            <span className={menuValue}>{isDark ? 'Dark' : 'Light'}</span>
+          </button>
+          <button type="button" onClick={toggleTimeFormat} className={menuRow}>
+            <span className="flex items-center gap-2.5">
+              <ClockIcon className="w-4 h-4 text-[var(--rw-muted)]" />
+              Time format
+            </span>
+            <span className={menuValue}>{use12Hour ? '12-hour' : '24-hour'}</span>
+          </button>
 
-                  {/* Dropdown Menu */}
-                  {isMenuOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] glass-card bg-white/98 dark:bg-zinc-900/98 backdrop-blur-md border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1.5 shadow-2xl z-50 animate-slide-up divide-y divide-zinc-100 dark:divide-zinc-800 ring-1 ring-black/5 dark:ring-white/10">
-                      {/* Search Experience Mode Switcher */}
-                      <div className="py-1 space-y-1">
-                        <div className="px-3 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-                          Search Mode
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMode('OPTIMIZER');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
-                            activeMode === 'OPTIMIZER'
-                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Zap className="w-4 h-4 text-amber-500" />
-                            <span>Direct Optimizer (Default)</span>
-                          </span>
-                          {activeMode === 'OPTIMIZER' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                        </button>
+          <div className="px-3 py-2.5">
+            <span className="block text-[13px] mb-2">Accent colour</span>
+            <div className="flex items-center gap-2">
+              {ACCENT_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.label}
+                  aria-label={`${p.label} accent`}
+                  aria-pressed={accentColor === p.value}
+                  onClick={() => setAccentColor(p.id)}
+                  className="w-6 h-6 rounded-full transition ring-offset-2 ring-offset-[var(--rw-card)]"
+                  style={{ backgroundColor: p.value, boxShadow: accentColor === p.value ? `0 0 0 2px var(--rw-card), 0 0 0 4px ${p.value}` : undefined }}
+                />
+              ))}
+            </div>
+          </div>
 
+          <div className="px-3 py-2.5">
+            <span className="block text-[13px] mb-2">Theme</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {UI_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={t.description}
+                  aria-pressed={uiTheme === t.id}
+                  onClick={() => setUiTheme(t.id)}
+                  className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[12px] transition ${
+                    uiTheme === t.id
+                      ? 'border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] font-semibold'
+                      : 'border-[var(--rw-border)] hover:border-[var(--rw-primary)]'
+                  }`}
+                >
+                  <span className="flex -space-x-1">
+                    {t.preview.map((c, i) => (
+                      <span key={i} className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: c }} />
+                    ))}
+                  </span>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveMode('VACANCY');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-mono font-medium transition cursor-pointer ${
-                            activeMode === 'VACANCY'
-                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Search className="w-4 h-4 text-emerald-500" />
-                            <span>Seat-Hop Finder</span>
-                          </span>
-                          {activeMode === 'VACANCY' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                        </button>
-                      </div>
-
-                      <div className="py-1 space-y-0.5">
-                        {/* Theme Toggle Inside Menu Bar */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            toggleTheme();
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
-                            <span>Theme</span>
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
-                            {isDark ? 'Dark' : 'Light'}
-                          </span>
-                        </button>
-
-                        {/* 12hr / 24hr Time Format Toggle */}
-                        <button
-                          type="button"
-                          onClick={toggleTimeFormat}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <ClockIcon className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-                            <span>Time Format</span>
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 font-bold">
-                            {use12Hour ? '12-Hour (AM/PM)' : '24-Hour'}
-                          </span>
-                        </button>
-
-                        {/* Accent Colour Picker */}
-                        <div className="px-3 py-2">
-                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">Accent Colour</span>
-                          <div className="flex items-center gap-2">
-                            {ACCENT_PRESETS.map(p => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                title={p.label}
-                                onClick={() => setAccentColor(p.id)}
-                                className="w-5 h-5 rounded-full border-2 transition"
-                                style={{ backgroundColor: p.value, borderColor: accentColor === p.value ? '#18181b' : 'transparent' }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* UI Theme Presets */}
-                        <div className="px-3 py-2">
-                          <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold block mb-1.5">App Theme</span>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {UI_THEMES.map(t => (
-                              <button
-                                key={t.id}
-                                type="button"
-                                title={t.description}
-                                onClick={() => setUiTheme(t.id)}
-                                className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] font-mono transition ${
-                                  uiTheme === t.id ? 'border-zinc-900 dark:border-white bg-zinc-100 dark:bg-zinc-800' : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
-                                }`}
-                              >
-                                <span className="flex gap-0.5">
-                                  {t.preview.map((c, i) => (
-                                    <span key={i} className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: c }} />
-                                  ))}
-                                </span>
-                                {t.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* How To Know / How It Works Button Inside Menu Bar */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsHowItWorksOpen(true);
-                            setIsMenuOpen(false);
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Info className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-                            <span>How It Works</span>
-                          </span>
-                          <span className="text-[10px] text-zinc-400 font-mono font-medium">Guide</span>
-                        </button>
-                      </div>
-
-                      <div className="pt-1">
-                        {/* Official IRCTC Link */}
-                        <a
-                          href="https://www.irctc.co.in"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setIsMenuOpen(false)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-mono font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-                        >
-                          <span className="flex items-center gap-2">
-                            <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                            <span>Official IRCTC</span>
-                          </span>
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                </div>
+          <div className="my-1 border-t border-[var(--rw-border)]" />
+          <button
+            type="button"
+            onClick={() => {
+              setIsHowItWorksOpen(true);
+              setIsMenuOpen(false);
+            }}
+            className={menuRow}
+          >
+            <span className="flex items-center gap-2.5">
+              <Info className="w-4 h-4 text-[var(--rw-muted)]" />
+              How it works
+            </span>
+          </button>
+          <a href="https://www.irctc.co.in" target="_blank" rel="noopener noreferrer" onClick={() => setIsMenuOpen(false)} className={menuRow}>
+            <span className="flex items-center gap-2.5">
+              <ExternalLink className="w-4 h-4 text-[var(--rw-muted)]" />
+              Book on official IRCTC
+            </span>
+          </a>
+        </div>
+      )}
+    </div>
   );
 
-  // Shared navigation (results page bar and the bar on the homepage photo)
+  // Shared navigation (used on every page)
+  const goHome = () => {
+    setActiveMode('OPTIMIZER');
+    handleResetSearch();
+  };
+  const openRecent = (r: RecentSearchItem) => {
+    // Old searches may have a date that has passed: search tomorrow instead.
+    const date = r.date && r.date >= localIsoDate() ? r.date : getTomorrowDateStr();
+    setActiveMode('OPTIMIZER');
+    setFromStation(r.from);
+    setToStation(r.to);
+    setJourneyDate(date);
+    executeSearch(r.from, r.to, date, quota);
+  };
   const navProps = {
-    onHome: handleResetSearch,
+    onHome: goHome,
     recent: recentSearches,
-    onOpenRecent: (r: RecentSearchItem) => {
-      setFromStation(r.from);
-      setToStation(r.to);
-      setJourneyDate(r.date);
-      executeSearch(r.from, r.to, r.date, quota);
-    },
+    onOpenRecent: openRecent,
     onPnr: () => setIsPnrModalOpen(true),
     onAiAgent: () => setActiveMode('AGENT'),
     tools: [
       { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
       { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
+      {
+        label: openedAlertCount > 0 ? `Seat alerts (${openedAlertCount} open)` : `Seat alerts${seatAlerts.length ? ` (${seatAlerts.length})` : ''}`,
+        onClick: () => setIsSeatAlertsOpen(true),
+      },
       { label: 'How it works', onClick: () => setIsHowItWorksOpen(true) },
     ],
     settingsSlot: settingsMenu,
+    toolsBadge: openedAlertCount,
   };
 
   // Edit search panel (results page): reuses the existing search fields and handlers.
@@ -575,7 +585,7 @@ const MainApp: React.FC = () => {
           <input
             type="date"
             value={journeyDate}
-            min={TODAY_ISO}
+            min={localIsoDate()}
             onChange={(e) => setJourneyDate(e.target.value)}
             className="w-full h-11 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[15px] text-[var(--rw-text)]"
           />
@@ -630,74 +640,16 @@ const MainApp: React.FC = () => {
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
       <div
-        className={`${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} ${showWorkspace ? 'rw' : showHome ? 'rw rw-warm' : 'text-zinc-900 dark:text-zinc-100'} flex flex-col font-sans`}
-        style={showWorkspace || showHome ? undefined : { backgroundColor: 'var(--surface-bg)' }}
+        className={`rw ${showHome ? 'rw-warm' : ''} ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
       >
         {showWorkspace ? (
           <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
         ) : showHome ? null : (
-
-        <header className="relative border-b border-zinc-200/80 dark:border-zinc-800/80 glass-card bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40 no-print transition-all">
-          {/* Three.js Ambient Particle Grid Canvas (isolated overflow) */}
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <AmbientRouteCanvas
-              isSearching={isSearching}
-              className="w-full h-full opacity-30 dark:opacity-20 pointer-events-none"
-            />
-          </div>
-
-          <div className="relative max-w-6xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4">
-            <div className="flex items-center justify-between gap-3">
-              {/* Brand & Tagline - Doubles as Home Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveMode('OPTIMIZER');
-                  handleResetSearch();
-                }}
-                title="Go to Home"
-                className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
-              >
-                <span className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition group-hover:opacity-90">
-                  <img src="/favicon.svg" alt="IRCTC AGENT" className="w-full h-full object-contain" />
-                </span>
-                <div className="flex flex-col min-w-0 text-left">
-                  <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight font-mono text-zinc-950 dark:text-white leading-tight">
-                    IRCTC AGENT
-                  </h1>
-                  <p className="text-[11px] sm:text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium leading-tight truncate">
-                    Book Your Last Available Ticket.
-                  </p>
-                </div>
-              </button>
-
-              {/* Navigation Menu Bar */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {/* 8,566 Stations - Desktop only */}
-                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  8,566 STATIONS
-                </span>
-
-                {/* Reset Search Button in Header */}
-                {(fromStation || toStation || hasSearched) && (
-                  <button
-                    type="button"
-                    onClick={handleResetSearch}
-                    title="Reset search and return to initial view"
-                    className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-900 dark:hover:border-zinc-100 text-xs font-mono font-medium text-zinc-700 dark:text-zinc-300 transition bg-white dark:bg-zinc-900 active:scale-95 flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-                    <span className="hidden sm:inline">Reset</span>
-                  </button>
-                )}
-
-                {/* Menu Bar with Search Mode, Theme, and How It Works */}
-                {settingsMenu}
-              </div>
-            </div>
-          </div>
-        </header>
+          <WorkspaceNav
+            {...navProps}
+            page={activeMode === 'AGENT' ? 'agent' : 'seathop'}
+            onSearch={() => setActiveMode('OPTIMIZER')}
+          />
         )}
 
         {/* Main Body */}
@@ -713,8 +665,8 @@ const MainApp: React.FC = () => {
               onOpenFareBreakdown={(f, tc, tNo, tName) =>
                 setActiveFareBreakdown({ fare: f, travelClass: tc, trainNo: tNo, trainName: tName })
               }
-              onOpenWatchdog={(tNo, tName, fStn, tStn, tc) =>
-                setActiveWatchdog({ trainNo: tNo, trainName: tName, fromStn: fStn, toStn: tStn, travelClass: tc })
+              onOpenWatchdog={(tNo, tName, fStn, tStn, tc, legDate) =>
+                setActiveWatchdog({ trainNo: tNo, trainName: tName, fromStn: fStn, toStn: tStn, travelClass: tc, date: legDate })
               }
               onOpenExportShare={(it) => setActiveExportShare(it)}
               onSwitchToOptimizer={(orig, dest) => {
@@ -774,13 +726,20 @@ const MainApp: React.FC = () => {
               />
             </main>
           ) : (
-            <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
-              {/* Realistic 3D Interactive Moving Train Visualizer (before search) - Hidden on mobile screens */}
-              <div className="hidden md:block max-w-4xl mx-auto w-full space-y-4 animate-slide-up">
-                <React.Suspense fallback={null}>
-                  <InteractiveTrainCanvas isDark={isDark} />
-                </React.Suspense>
-              </div>
+            <main className="flex-1 w-full">
+              <HomeHighlights
+                recent={recentSearches}
+                onOpenRecent={openRecent}
+                onPickRoute={(from, to) => {
+                  setFromStation(from);
+                  setToStation(to);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onSeatHop={() => setActiveMode('VACANCY')}
+                onTrack={() => setIsTrackModalOpen(true)}
+                onPnr={() => setIsPnrModalOpen(true)}
+                onAgent={() => setActiveMode('AGENT')}
+              />
             </main>
           )}
         </>
@@ -838,7 +797,7 @@ const MainApp: React.FC = () => {
             isOpen={true}
             trainNo={activeWatchdog.trainNo}
             trainName={activeWatchdog.trainName}
-            doj={journeyDate}
+            doj={activeWatchdog.date || journeyDate}
             fromStn={activeWatchdog.fromStn}
             toStn={activeWatchdog.toStn}
             travelClass={activeWatchdog.travelClass}
@@ -859,112 +818,70 @@ const MainApp: React.FC = () => {
           />
         )}
 
-        {/* "How It Works" Modal */}
-        {isHowItWorksOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs">
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-slide-up">
-              <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-mono text-xs font-bold">
-                    <Info className="w-4 h-4" />
-                  </span>
-                  <h3 className="font-mono font-bold text-sm uppercase text-zinc-950 dark:text-white">
-                    How IRCTC AGENT Works
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsHowItWorksOpen(false)}
-                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-3 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed font-sans">
-                <div className="flex items-start gap-2.5">
-                  <span className="font-mono font-bold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
-                    01
-                  </span>
-                  <p>
-                    <strong>Live Direct Search:</strong> Queries all direct Indian Railways trains between your
-                    origin and destination for real-time seat availability across all 8 IRCTC travel quotas.
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <span className="font-mono font-bold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
-                    02
-                  </span>
-                  <p>
-                    <strong>Same-Train Split Trick:</strong> When end-to-end tickets are waitlisted, discovers intermediate
-                    station split tickets on the <em>exact same train</em>, letting you travel on the same physical seat without changing trains!
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <span className="font-mono font-bold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
-                    03
-                  </span>
-                  <p>
-                    <strong>Alternate Boarding Lifehack:</strong> Books from the train's originating terminal where General Quota
-                    is abundantly confirmed, while officially boarding at your local station with zero penalty.
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <span className="font-mono font-bold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
-                    04
-                  </span>
-                  <p>
-                    <strong>Corridor Geometry & Safety:</strong> Evaluates comfortable 1-transfer connections across junction hubs
-                    with cross-terminal taxi buffer calculation and 5-day availability comparison.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsHowItWorksOpen(false)}
-                  className="px-4 py-2 bg-zinc-950 dark:bg-white hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-mono text-xs font-bold rounded-lg transition"
-                >
-                  Got It
-                </button>
-              </div>
-            </div>
-          </div>
+        {isSeatAlertsOpen && (
+          <SeatAlertsModal
+            alerts={seatAlerts}
+            isChecking={isCheckingAlerts}
+            onCheckNow={() => runSeatAlertCheck(true)}
+            onRemove={removeSeatAlert}
+            onClose={() => setIsSeatAlertsOpen(false)}
+          />
         )}
 
-        {/* Footer (Rendered only on Direct Optimizer / Seat-Hop Finder modes, hidden in Agent Chat full screen) */}
-        {((activeMode === 'OPTIMIZER' && !hasSearched) || activeMode === 'VACANCY') && (
-          <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 py-6 mt-12 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400 no-print">
-            <div className="max-w-6xl mx-auto px-4 space-y-3">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-zinc-900 dark:text-white">IRCTC AGENT</span>
-                  <span>&bull;</span>
-                  <span>v2.0</span>
-                  <span>&bull;</span>
-                  <span className="font-medium text-zinc-700 dark:text-zinc-300">@dlife</span>
-                </div>
+        {/* "How It Works" Modal */}
+        {isHowItWorksOpen && (
+          <Modal
+            title="How IRCTC Agent works"
+            subtitle="Four ways it looks for a seat you can actually get"
+            icon={<Info className="w-5 h-5" />}
+            onClose={() => setIsHowItWorksOpen(false)}
+            width="max-w-lg"
+            footer={
+              <button type="button" onClick={() => setIsHowItWorksOpen(false)} className="rw-btn-primary">
+                Got it
+              </button>
+            }
+          >
+            <ol className="space-y-4">
+              {[
+                ['Direct trains, live', 'Checks every direct train between your stations, with live seat status and fares for each class.'],
+                ['Same-train split', 'When the full journey is waitlisted, it looks for two tickets on the same train, split at a station on the way, so you keep your seat without changing trains.'],
+                ['Board from the start', "Sometimes seats are free if you book from the train's starting station and board at yours. It shows you when that works."],
+                ['One change, done safely', 'Finds two-train journeys through big junctions, with enough time to change and a cab estimate if the second train leaves from another station.'],
+              ].map(([title, text], i) => (
+                <li key={title} className="flex gap-3">
+                  <span className="w-7 h-7 shrink-0 rounded-full bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] text-[13px] font-bold flex items-center justify-center">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <p className="text-[15px] font-semibold">{title}</p>
+                    <p className="text-[14px] text-[var(--rw-muted)] leading-relaxed">{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Modal>
+        )}
 
-                <div className="flex items-center gap-4 text-zinc-600 dark:text-zinc-400">
-                  <a
-                    href="https://www.irctc.co.in"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-zinc-950 dark:hover:text-white transition flex items-center gap-1"
-                  >
-                    <span>Official IRCTC Portal</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
+        {/* Footer (home and seat-hop pages; the results page has its own note) */}
+        {(showHome || activeMode === 'VACANCY') && (
+          <footer className="border-t border-[var(--rw-border)] mt-10 no-print">
+            <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
+              <div className="flex items-center gap-2.5">
+                <img src="/favicon.svg" alt="" className="w-6 h-6" />
+                <span>
+                  <span className="font-semibold text-[var(--rw-text)]">IRCTC Agent</span> · an independent project, not affiliated with
+                  Indian Railways or IRCTC.
+                </span>
               </div>
-              <p className="text-[11px] text-zinc-400 dark:text-zinc-600 max-w-2xl mx-auto">
-                IRCTC AGENT is an independent, experimental personal project. It is not affiliated with, endorsed by, or an official
-                service of Indian Railways or IRCTC. Always verify booking details on the official IRCTC portal.
-              </p>
+              <a
+                href="https://www.irctc.co.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[var(--rw-primary)] font-medium hover:underline shrink-0"
+              >
+                Book on official IRCTC <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
             </div>
           </footer>
         )}

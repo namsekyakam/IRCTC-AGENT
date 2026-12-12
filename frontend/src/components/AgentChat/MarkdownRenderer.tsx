@@ -99,7 +99,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
       const text = line.trim().replace(/^[•\-\*]\s+/, '');
       renderedElements.push(
         <div key={i} className="flex items-start gap-2 my-1 text-xs text-pretty text-zinc-800 dark:text-zinc-200">
-          <span className="text-orange-500 font-bold leading-relaxed shrink-0">•</span>
+          <span className="text-[var(--rw-primary)] font-bold leading-relaxed shrink-0">•</span>
           <span className="leading-relaxed">{renderInlineText(text)}</span>
         </div>
       );
@@ -149,7 +149,7 @@ function renderInlineText(text: string): React.ReactNode {
       tokens.push(
         <code
           key={match.index}
-          className="px-1.5 py-0.5 rounded-md text-[11px] font-mono bg-zinc-200/70 dark:bg-zinc-800 text-orange-600 dark:text-orange-400"
+          className="px-1.5 py-0.5 rounded-md text-[11px] font-mono bg-zinc-200/70 dark:bg-zinc-800 text-[var(--rw-primary)] dark:text-[var(--rw-primary)]"
         >
           {token.slice(1, -1)}
         </code>

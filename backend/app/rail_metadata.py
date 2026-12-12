@@ -4,8 +4,6 @@ Provides structured definitions for all 8 IRCTC Quotas, high-speed train classif
 (Vande Bharat, Rajdhani, Shatabdi, Tejas, Duronto, Amrit Bharat), and IRCTC fare breakdown formula.
 """
 
-import math
-import re
 from typing import Any, Dict, List, Optional
 
 

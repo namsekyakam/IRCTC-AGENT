@@ -14,8 +14,10 @@ class TTLCache:
     Thread-safe asynchronous TTL Cache with auto-pruning.
     """
 
-    def __init__(self, default_ttl_seconds: int = 300):
+    def __init__(self, default_ttl_seconds: int = 300, max_items: int = 500):
         self.default_ttl = default_ttl_seconds
+        # Cap the number of entries so memory stays small on the free hosting plan.
+        self.max_items = max_items
         self._store: Dict[str, Tuple[float, Any]] = {}
         self._lock = asyncio.Lock()
 
@@ -33,6 +35,15 @@ class TTLCache:
         expiry = time.time() + (ttl if ttl is not None else self.default_ttl)
         async with self._lock:
             self._store[key] = (expiry, value)
+            if len(self._store) > self.max_items:
+                now = time.time()
+                for k in [k for k, (exp, _) in self._store.items() if now > exp]:
+                    del self._store[k]
+                # Still too big: drop the entries closest to expiry.
+                overflow = len(self._store) - self.max_items
+                if overflow > 0:
+                    for k, _ in sorted(self._store.items(), key=lambda kv: kv[1][0])[:overflow]:
+                        del self._store[k]
 
     async def delete(self, key: str) -> bool:
         async with self._lock:

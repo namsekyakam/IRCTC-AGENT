@@ -33,7 +33,7 @@ function getToolDisplay(toolName?: string, label?: string) {
     return {
       title: 'Train Route Pathfinder',
       badge: 'search_trains',
-      color: 'text-orange-500 bg-orange-500/10 border-orange-500/20',
+      color: 'text-[var(--rw-primary)] bg-[var(--rw-primary-soft)] border-[var(--rw-primary)]',
       icon: TrainFront,
     };
   }
@@ -221,13 +221,13 @@ export const ToolExecutionModal: React.FC<ToolExecutionModalProps> = ({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/80">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-[var(--rw-primary-soft)] border border-[var(--rw-primary)] text-[var(--rw-primary)] dark:text-[var(--rw-primary)] flex items-center justify-center">
               <Wrench className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-zinc-950 dark:text-zinc-100 flex items-center gap-2">
                 Agent Tool Execution Pipeline
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-mono bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                <span className="text-[11px] px-2 py-0.5 rounded-full font-mono bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] dark:text-[var(--rw-primary)] border border-[var(--rw-primary)]">
                   {pairedActions.length} {pairedActions.length === 1 ? 'Action' : 'Actions'}
                 </span>
               </h3>

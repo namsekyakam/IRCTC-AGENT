@@ -34,7 +34,7 @@ interface AgentChatViewProps {
   onOpenSchedule?: (trainNo: string, trainName: string, boarding: string, alighting: string) => void;
   onOpenCoachLayout?: (trainNo: string, trainName: string) => void;
   onOpenFareBreakdown?: (fare: number, travelClass: string, trainNo: string, trainName: string) => void;
-  onOpenWatchdog?: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string) => void;
+  onOpenWatchdog?: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string, legDate?: string) => void;
   onOpenExportShare?: (itinerary: RouteItinerary) => void;
   onSwitchToOptimizer?: (originCode?: string, destCode?: string, dateStr?: string) => void;
 }
@@ -518,7 +518,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
           <button
             type="button"
             onClick={handleCreateNewSession}
-            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-orange-600 hover:bg-orange-700 text-white shadow-xs transition-colors cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-[var(--rw-primary)] hover:opacity-90 text-white shadow-xs transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Travel Chat</span>
@@ -549,14 +549,14 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                 }}
                 className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                   isCurrent
-                    ? 'bg-white dark:bg-zinc-800 text-orange-600 dark:text-orange-400 shadow-2xs font-semibold border border-zinc-200/80 dark:border-zinc-700'
+                    ? 'bg-white dark:bg-zinc-800 text-[var(--rw-primary)] dark:text-[var(--rw-primary)] shadow-2xs font-semibold border border-zinc-200/80 dark:border-zinc-700'
                     : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/50'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <MessageSquare
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      isCurrent ? 'text-orange-500' : 'text-zinc-400'
+                      isCurrent ? 'text-[var(--rw-primary)]' : 'text-zinc-400'
                     }`}
                   />
                   <span className="truncate">{sess.title}</span>
@@ -609,14 +609,14 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               title={isSidebarCollapsed ? 'Expand conversations sidebar' : 'Collapse sidebar'}
             >
               {isSidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4 text-orange-500" />
+                <PanelLeftOpen className="w-4 h-4 text-[var(--rw-primary)]" />
               ) : (
                 <PanelLeftClose className="w-4 h-4" />
               )}
             </button>
 
             {/* Redesigned IRCTC AGENT Header Avatar */}
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-orange-600 flex items-center justify-center text-white shadow-sm ring-1 ring-orange-500/30 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[var(--rw-primary)] flex items-center justify-center text-white shadow-sm ring-1 ring-[var(--rw-primary-soft)] shrink-0">
               <TrainFront className="w-4 h-4" />
             </div>
 
@@ -668,7 +668,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Start New Chat Session"
             >
-              <Plus className="w-3.5 h-3.5 text-orange-500" />
+              <Plus className="w-3.5 h-3.5 text-[var(--rw-primary)]" />
               <span>New Chat</span>
             </button>
 
@@ -707,7 +707,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                     </div>
                   ) : (
                     <div
-                      className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-orange-600 flex items-center justify-center text-white shadow-sm ring-1 ring-orange-500/30 shrink-0 mt-0.5"
+                      className="w-8 h-8 rounded-xl bg-[var(--rw-primary)] flex items-center justify-center text-white shadow-sm ring-1 ring-[var(--rw-primary-soft)] shrink-0 mt-0.5"
                       title="IRCTC AGENT"
                     >
                       <TrainFront className="w-4 h-4" />
@@ -735,7 +735,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                       <div className="space-y-3 w-full">
                         {/* Live Engine Working Indicator (Only shown while actively streaming and no text yet) */}
                         {isStreamingThis && (!msg.content || msg.content.trim().length === 0) && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-orange-500/5 dark:bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-mono animate-pulse w-fit">
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--rw-primary-soft)] dark:bg-[var(--rw-primary-soft)] border border-[var(--rw-primary)] text-[var(--rw-primary)] dark:text-[var(--rw-primary)] text-xs font-mono animate-pulse w-fit">
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             <span>
                               {hasSteps && msg.steps && msg.steps[msg.steps.length - 1]?.label
@@ -818,7 +818,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                                   className="ml-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 hover:bg-zinc-200/80 dark:bg-zinc-900/90 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer shadow-2xs group"
                                   title="Inspect tools query, parameters & responses"
                                 >
-                                  <Wrench className="w-3 h-3 text-orange-500 group-hover:rotate-45 transition-transform" />
+                                  <Wrench className="w-3 h-3 text-[var(--rw-primary)] group-hover:rotate-45 transition-transform" />
                                   <span>
                                     {msg.steps?.length}{' '}
                                     {msg.steps?.length === 1 ? 'Action' : 'Actions'} Executed
@@ -876,8 +876,8 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                                     onOpenFareBreakdown={(f, tc, tNo, tName) =>
                                       onOpenFareBreakdown?.(f, tc, tNo, tName)
                                     }
-                                    onOpenWatchdog={(tNo, tName, fStn, tStn, tc) =>
-                                      onOpenWatchdog?.(tNo, tName, fStn, tStn, tc)
+                                    onOpenWatchdog={(tNo, tName, fStn, tStn, tc, legDate) =>
+                                      onOpenWatchdog?.(tNo, tName, fStn, tStn, tc, legDate)
                                     }
                                     onOpenExportShare={(it) => onOpenExportShare?.(it)}
                                   />
@@ -893,7 +893,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                                       [msg.id]: !prev[msg.id],
                                     }))
                                   }
-                                  className="w-full py-2.5 px-4 rounded-xl text-xs font-mono font-semibold border border-orange-500/30 bg-orange-500/5 hover:bg-orange-500/10 text-orange-600 dark:text-orange-400 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs group"
+                                  className="w-full py-2.5 px-4 rounded-xl text-xs font-mono font-semibold border border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] hover:bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] dark:text-[var(--rw-primary)] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs group"
                                 >
                                   {isExpanded ? (
                                     <>
@@ -921,7 +921,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                                 type="button"
                                 onClick={() => sendMessage(sug)}
                                 disabled={isStreaming}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-orange-50 dark:bg-zinc-800/80 dark:hover:bg-orange-950/30 text-zinc-700 hover:text-orange-600 dark:text-zinc-300 dark:hover:text-orange-400 border border-zinc-200 dark:border-zinc-700/60 hover:border-orange-300 dark:hover:border-orange-500/40 transition-all cursor-pointer shadow-2xs"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-[var(--rw-primary-soft)] dark:bg-zinc-800/80 dark:hover:bg-[var(--rw-primary-soft)] text-zinc-700 hover:text-[var(--rw-primary)] dark:text-zinc-300 dark:hover:text-[var(--rw-primary)] border border-zinc-200 dark:border-zinc-700/60 hover:border-[var(--rw-primary)] dark:hover:border-[var(--rw-primary)] transition-all cursor-pointer shadow-2xs"
                               >
                                 <span>{sug}</span>
                                 <ArrowRight className="w-3 h-3 opacity-60" />
@@ -942,7 +942,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
         {/* Input Bar & Footer */}
         <div className="p-3 sm:p-4 border-t border-zinc-200 dark:border-zinc-800/90 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md shrink-0">
           <div className="max-w-3xl lg:max-w-4xl mx-auto space-y-2">
-            <div className="group relative flex items-end gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-300/80 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700/80 focus-within:border-orange-500 dark:focus-within:border-orange-500 focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:shadow-[0_0_20px_rgba(249,115,22,0.12)] transition-all duration-200">
+            <div className="group relative flex items-end gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-300/80 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700/80 focus-within:border-[var(--rw-primary)] dark:focus-within:border-[var(--rw-primary)] focus-within:ring-2 focus-within:ring-[var(--rw-primary-soft)] transition-all duration-200">
               <textarea
                 ref={textareaRef}
                 value={inputPrompt}
@@ -968,7 +968,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                   type="button"
                   onClick={() => sendMessage(inputPrompt)}
                   disabled={!inputPrompt.trim()}
-                  className="p-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shrink-0 shadow-xs transition-colors cursor-pointer"
+                  className="p-2 rounded-xl bg-[var(--rw-primary)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white shrink-0 shadow-xs transition-colors cursor-pointer"
                   title="Send message"
                 >
                   <Send className="w-4 h-4" />
@@ -978,7 +978,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
 
             <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
               <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3 h-3 text-orange-500" />
+                <Sparkles className="w-3 h-3 text-[var(--rw-primary)]" />
                 <span>IRCTC Agent with Live Web Intel & Route Discovery</span>
               </span>
               <span className="hidden sm:inline">Press Enter ↵ to send</span>

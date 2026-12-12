@@ -193,15 +193,15 @@ export interface FareBreakdownItem {
 export interface WatchdogAlertItem {
   id: string;
   train_no: string;
+  train_name?: string;
   doj: string;
   from_stn: string;
   to_stn: string;
   travel_class: string;
   quota: string;
   target_status: string;
-  notify_channel: string;
-  contact: string;
   created_at: string;
+  triggered_at?: string;
   status: string;
   last_checked?: string;
   last_seen_seats?: string;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, MapPin, LayoutGrid, Bell, Share2, ChevronDown, AlertTriangle, Check, ArrowRightLeft, TrainFront } from 'lucide-react';
+import { ExternalLink, MapPin, LayoutGrid, Bell, Share2, ChevronDown, AlertTriangle, Check, ArrowRightLeft, TrainFront, CalendarPlus } from 'lucide-react';
 import type { RouteItinerary, TrainLeg } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
@@ -20,6 +20,8 @@ import {
   toIso,
 } from './resultUtils';
 import type { SeatKind } from './resultUtils';
+import { haptic } from '../../utils/haptics';
+import { downloadIcs } from '../../utils/appExtras';
 
 export interface ResultCardHandlers {
   onOpenSchedule: (trainNo: string, trainName: string, boarding: string, alighting: string, view?: 'LIST' | 'MAP' | 'LIVE') => void;
@@ -256,6 +258,28 @@ export const ResultCard: React.FC<ResultCardProps> = ({
     </div>
   );
 
+  // Times from the railway data are Indian Standard Time.
+  const istDate = (date?: string, time?: string) => {
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(time || '')) return null;
+    const d = new Date(`${date}T${time!.padStart(5, '0')}:00+05:30`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const calStart = istDate(leg1.dep_date, legDep(leg1));
+  const calEnd = istDate(lastLeg.arr_date, legArr(lastLeg));
+  const addToCalendar = () => {
+    if (!calStart || !calEnd) return;
+    haptic('success');
+    const trains = it.legs.map((l) => `${l.train_name} #${l.train_no}: ${stationText(l.from, l.from_name)} ${legDep(l)} → ${stationText(l.to, l.to_name)} ${legArr(l)}`).join('\n');
+    downloadIcs({
+      title: `Train ${leg1.from} → ${lastLeg.to}${twoLeg ? ' (1 change)' : ''}`,
+      start: calStart,
+      end: calEnd,
+      location: stationText(leg1.from, leg1.from_name),
+      details: `${trains}\n\nCheck availability and book on IRCTC. Planned with Safarnama.`,
+      fileName: `train-${leg1.from}-${lastLeg.to}-${leg1.dep_date}.ics`,
+    });
+  };
+
   const stationChange = !!it.inter_station_transfer && !!leg2 && leg1.to !== leg2.from;
 
   const interchange = leg2 && (
@@ -474,7 +498,14 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <p className="text-[12px] text-[var(--rw-muted)]">Availability shown is not a booking. Confirm seats and fares on IRCTC.</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 [&>*]:whitespace-nowrap">
+              {calStart && calEnd && (
+                <button type="button" className="rw-btn-ghost" onClick={addToCalendar} title="Save this journey to your phone or computer calendar">
+                  <CalendarPlus className="w-4 h-4" aria-hidden="true" />
+                  <span className="sm:hidden">Calendar</span>
+                  <span className="hidden sm:inline">Add to calendar</span>
+                </button>
+              )}
               <button type="button" className="rw-btn-ghost" onClick={() => onOpenExportShare(it)}>
                 <Share2 className="w-4 h-4" aria-hidden="true" /> Share
               </button>

@@ -3,6 +3,7 @@ import { Search, Building2, X } from 'lucide-react';
 import { prettyStation } from './results/resultUtils';
 import type { StationItem } from '../types';
 import { searchStations } from '../services/api';
+import { haptic } from '../utils/haptics';
 
 interface StationInputProps {
   label: string;
@@ -90,6 +91,7 @@ export const StationInput: React.FC<StationInputProps> = ({
   };
 
   const handleSelect = (stn: StationItem) => {
+    haptic('select');
     onChange(stn);
     setQuery(display(stn));
     setIsOpen(false);

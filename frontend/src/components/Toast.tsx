@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { haptic } from '../utils/haptics';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -25,6 +26,8 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
+    if (type === 'error') haptic('error');
+    else if (type === 'success') haptic('success');
     setToasts((prev) => [...prev, { id, message, type }]);
 
     setTimeout(() => {

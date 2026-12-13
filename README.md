@@ -31,7 +31,10 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 - **5-Day Matrix Strip**: Visual quick-picker for adjacent travel dates and quota availability (`GN`, `TQ`, `LD`, `SS`).
 
 ### 🚌 Train + Bus journeys
-- **Mixed routes**: a train to a nearby town and a government bus onward, a bus to a railway town and a train from there, or a government bus all the way.
+- **Mixed routes in any order, up to 5 legs**: train then bus, bus then train, or longer chains like bus → train → bus. A label-setting search over towns along the way keeps only journeys that are not beaten on both departure and arrival.
+- **Reach anyhow (urgent travel)**: uses only trains with a confirmed seat right now, sorts by earliest arrival, and gives every bus leg up to 3 backup buses that still make the connection.
+- **Results page** laid out like the train results page: date strip, quick filters, tabs, sort, and expandable details per leg.
+- **Live bus seats are not shown**: government timetables have no seat data, and private operators only sell seat data through paid partner APIs, so bus legs say "seat not confirmed".
 - **Same graph idea as the train finder**: change towns are found from the bus network itself (where buses toward your destination stop near a railway station), ranked by detour, then checked against live trains.
 - **Bus data**: timetables published by 22 state transport corporations (UPSRTC, MSRTC, KSRTC Kerala and Karnataka, TNSTC/SETC, APSRTC, TGSRTC, GSRTC, Haryana Roadways, HRTC, RSRTC and more), from the open [India_GTFS](https://github.com/reclaimchennai/India_GTFS) project. Unofficial and not live: the app labels them as published timetables to check before travel. Rebuild with `python backend/scripts/build_bus_data.py`.
 - **Private buses**: no open data exists, so each bus leg links to redBus.

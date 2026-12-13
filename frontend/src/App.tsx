@@ -11,6 +11,7 @@ import {
   TrainFront,
   Shuffle,
   Bus,
+  Siren,
   Ticket,
   MapPinned,
   Bot,
@@ -106,7 +107,7 @@ const MainApp: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS' | 'EMERGENCY'>('OPTIMIZER');
 
   // Close menu on click outside
   useEffect(() => {
@@ -451,6 +452,7 @@ const MainApp: React.FC = () => {
     if (activeMode === 'AGENT') title = `AI travel agent · ${base}`;
     else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
     else if (activeMode === 'TRAINBUS') title = `Train + Bus · ${base}`;
+    else if (activeMode === 'EMERGENCY') title = `Reach anyhow · ${base}`;
     else if (hasSearched && fromStation && toStation) {
       const d = new Date(`${journeyDate}T00:00:00`);
       const day = Number.isNaN(d.getTime()) ? '' : `, ${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
@@ -646,6 +648,7 @@ const MainApp: React.FC = () => {
       { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
       { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
       { label: 'Train + Bus', onClick: () => setActiveMode('TRAINBUS') },
+      { label: 'Reach anyhow (urgent travel)', onClick: () => setActiveMode('EMERGENCY') },
       {
         label: openedAlertCount > 0 ? `Seat alerts (${openedAlertCount} open)` : `Seat alerts${seatAlerts.length ? ` (${seatAlerts.length})` : ''}`,
         onClick: () => setIsSeatAlertsOpen(true),
@@ -699,7 +702,7 @@ const MainApp: React.FC = () => {
         ) : showHome ? null : (
           <WorkspaceNav
             {...navProps}
-            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : 'seathop'}
+            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : 'seathop'}
             onSearch={() => setActiveMode('OPTIMIZER')}
           />
         )}
@@ -736,9 +739,18 @@ const MainApp: React.FC = () => {
           <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <VacancyFinderView />
           </main>
-        ) : activeMode === 'TRAINBUS' ? (
-          <main key="trainbus" id="main" tabIndex={-1} className="m-page flex-1 w-full">
-            <TrainBusView initialFrom={fromStation} initialTo={toStation} initialDate={journeyDate} />
+        ) : activeMode === 'TRAINBUS' || activeMode === 'EMERGENCY' ? (
+          <main key={activeMode} id="main" tabIndex={-1} className="m-page flex-1 w-full">
+            <TrainBusView
+              mode={activeMode === 'EMERGENCY' ? 'emergency' : 'mixed'}
+              initialFrom={fromStation}
+              initialTo={toStation}
+              initialDate={journeyDate}
+              onOpenSchedule={cardHandlers.onOpenSchedule}
+              onOpenCoachLayout={cardHandlers.onOpenCoachLayout}
+              onOpenFareBreakdown={cardHandlers.onOpenFareBreakdown}
+              onOpenWatchdog={cardHandlers.onOpenWatchdog}
+            />
           </main>
         ) : (
           <>
@@ -761,7 +773,7 @@ const MainApp: React.FC = () => {
                 <WorkspaceNav
                   {...navProps}
                   variant="hero"
-                  // The search card tabs already cover Trains, Train + Bus, Seat-hop, PNR, Live status and the AI agent,
+                  // The search card tabs already cover Trains, Train + Bus, Reach anyhow, Seat-hop, PNR, Live status and the AI agent,
                   // so the homepage bar only links what the tabs don't.
                   tools={[
                     { label: seatAlerts.length ? `Seat alerts (${seatAlerts.length})` : 'Seat alerts', onClick: () => setIsSeatAlertsOpen(true) },
@@ -773,6 +785,7 @@ const MainApp: React.FC = () => {
               tabs={[
                 { label: 'Trains', icon: TrainFront, active: true },
                 { label: 'Train + Bus', icon: Bus, onClick: () => setActiveMode('TRAINBUS') },
+                { label: 'Reach anyhow', icon: Siren, onClick: () => setActiveMode('EMERGENCY') },
                 { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
                 { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
                 { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
@@ -926,7 +939,7 @@ const MainApp: React.FC = () => {
         {isHowItWorksOpen && (
           <Modal
             title="How Safarnama works"
-            subtitle="Five ways it finds a journey you can actually take"
+            subtitle="Six ways it finds a journey you can actually take"
             icon={<Info className="w-5 h-5" />}
             onClose={() => setIsHowItWorksOpen(false)}
             width="max-w-lg"
@@ -942,7 +955,8 @@ const MainApp: React.FC = () => {
                 ['Same-train split', 'When the full journey is waitlisted, it looks for two tickets on the same train, split at a station on the way, so you keep your seat without changing trains.'],
                 ['Board from the start', "Sometimes seats are free if you book from the train's starting station and board at yours. It shows you when that works."],
                 ['One change, done safely', 'Finds two-train journeys through big junctions, with enough time to change and a cab estimate if the second train leaves from another station.'],
-                ['Train + Bus', 'Finds a train to a nearby town and a government bus onward (or the other way round), using published state transport timetables. Private buses open on redBus.'],
+                ['Train + Bus', 'Mixes trains and government buses in any order, up to 5 legs, using live train seats and published state transport bus timetables. Private buses open on redBus.'],
+                ['Reach anyhow', 'For urgent travel: tries every mix of trains and buses and only uses trains with a confirmed seat right now, with backup buses for every bus leg.'],
               ].map(([title, text], i) => (
                 <li key={title} className="flex gap-3">
                   <span className="w-7 h-7 shrink-0 rounded-full bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] text-[13px] font-bold flex items-center justify-center">

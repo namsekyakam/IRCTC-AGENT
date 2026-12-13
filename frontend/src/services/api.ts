@@ -234,8 +234,15 @@ export async function getVacancyFinder(
   return res.json();
 }
 
-export async function getTrainBus(from: string, to: string, date: string, quota: string = 'GN'): Promise<TrainBusResponse> {
-  const params = new URLSearchParams({ from, to, date, quota });
+export async function getTrainBus(
+  from: string,
+  to: string,
+  date: string,
+  mode: 'mixed' | 'emergency' = 'mixed',
+  maxLegs = 5,
+  quota: string = 'GN'
+): Promise<TrainBusResponse> {
+  const params = new URLSearchParams({ from, to, date, quota, mode, max_legs: String(maxLegs) });
   let res: Response;
   try {
     res = await fetch(`${getApiBaseUrl()}/api/train-bus?${params.toString()}`);

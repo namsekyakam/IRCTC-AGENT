@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Building2, X } from 'lucide-react';
+import { prettyStation } from './results/resultUtils';
 import type { StationItem } from '../types';
 import { searchStations } from '../services/api';
 
@@ -22,7 +23,11 @@ export const StationInput: React.FC<StationInputProps> = ({
   variant = 'field',
 }) => {
   const isCell = variant === 'cell';
-  const display = (stn: StationItem) => (isCell ? stn.city || stn.name : `${stn.name} (${stn.code})`);
+  const isAllStations = (stn: StationItem) => /all stations/i.test(stn.name);
+  // Cells show the station's own name (so "DLI" reads "Old Delhi", not the city "New Delhi");
+  // grouped "X - All Stations" entries show the city.
+  const display = (stn: StationItem) =>
+    isCell ? (isAllStations(stn) ? stn.city || prettyStation(stn.name) : prettyStation(stn.name) || stn.city) : `${stn.name} (${stn.code})`;
   const [query, setQuery] = useState(value ? display(value) : '');
   const inputRef = useRef<HTMLInputElement>(null);
   const [suggestions, setSuggestions] = useState<StationItem[]>([]);
@@ -119,7 +124,7 @@ export const StationInput: React.FC<StationInputProps> = ({
             )}
           </div>
           <span className="block text-[13px] text-[var(--rw-muted)] truncate">
-            {value ? `${value.code}, ${value.name}` : 'City, station name or code'}
+            {value ? (isAllStations(value) ? `${value.code} · all stations in ${value.city || prettyStation(value.name)}` : `${value.code}${value.city ? ` · ${value.city}` : ''}`) : 'City, station name or code'}
           </span>
         </div>
       {isOpen && suggestions.length > 0 && (

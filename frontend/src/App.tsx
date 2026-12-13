@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  ArrowRightLeft,
   Search,
   Info,
   ExternalLink,
@@ -15,8 +14,7 @@ import {
   MapPinned,
   Bot,
 } from 'lucide-react';
-import { StationInput } from './components/StationInput';
-import { HeroSection } from './components/HeroSection';
+import { HeroSection, SearchFieldsGrid } from './components/HeroSection';
 import { IRCTC_QUOTAS } from './constants';
 import { PnrStatusModal } from './components/PnrStatusModal';
 import { TrackTrainModal } from './components/TrackTrainModal';
@@ -28,7 +26,6 @@ import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
 import { SeatAlertsModal } from './components/SeatAlertsModal';
 import { HomeHighlights } from './components/HomeHighlights';
-import { DateField } from './components/ui/DateField';
 import { Modal } from './components/ui/Modal';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
@@ -561,73 +558,30 @@ const MainApp: React.FC = () => {
 
   // Edit search panel (results page): reuses the existing search fields and handlers.
   const editSearchPanel = (
-    <form
-      onSubmit={handleSearchSubmit}
-      className="space-y-4"
-      aria-label="Edit search"
-    >
-      <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-end">
-        <div className="md:col-span-5">
-          <StationInput label="From Station" value={fromStation} onChange={setFromStation} placeholder="Search origin station or city..." />
-        </div>
-        <div className="md:col-span-1 flex items-center justify-center">
-          <button
-            type="button"
-            onClick={handleSwap}
-            title="Swap origin and destination"
-            aria-label="Swap origin and destination"
-            className="rw-btn-secondary w-10 h-10 rounded-xl flex items-center justify-center"
-          >
-            <ArrowRightLeft className="w-4 h-4 rotate-90 md:rotate-0" />
-          </button>
-        </div>
-        <div className="md:col-span-5">
-          <StationInput label="To Station" value={toStation} onChange={setToStation} placeholder="Search destination station or city..." />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <DateField label="Journey date" value={journeyDate} onChange={setJourneyDate} inline className="col-span-2 md:col-span-1" openClassName="md:col-span-4" />
-        <label className="block">
-          <span className="block text-[12px] font-medium text-[var(--rw-muted)] mb-1.5">Quota</span>
-          <select
-            value={quota}
-            onChange={(e) => setQuota(e.target.value)}
-            className="w-full h-11 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[15px] text-[var(--rw-text)]"
-          >
-            {IRCTC_QUOTAS.map((q) => (
-              <option key={q.code} value={q.code}>
-                {q.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="block text-[12px] font-medium text-[var(--rw-muted)] mb-1.5">Class</span>
-          <select
-            value={searchClass}
-            onChange={(e) => setSearchClass(e.target.value)}
-            className="w-full h-11 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[15px] text-[var(--rw-text)]"
-          >
-            <option value="ALL">All classes</option>
-            <option value="1A">AC First Class (1A)</option>
-            <option value="2A">AC 2 Tier (2A)</option>
-            <option value="3A">AC 3 Tier (3A)</option>
-            <option value="3E">AC 3 Economy (3E)</option>
-            <option value="SL">Sleeper (SL)</option>
-            <option value="CC">AC Chair Car (CC)</option>
-            <option value="2S">Second Sitting (2S)</option>
-          </select>
-        </label>
-        <div className="col-span-2 md:col-span-1 flex items-end">
-          <button
-            type="submit"
-            disabled={isSearching}
-            className="w-full h-11 rounded-xl bg-[var(--rw-primary)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
-          >
-            <Search className="w-4 h-4" aria-hidden="true" />
-            {isSearching ? 'Searching…' : 'Search trains'}
-          </button>
-        </div>
+    <form onSubmit={handleSearchSubmit} className="space-y-4" aria-label="Modify search">
+      <SearchFieldsGrid
+        fromStation={fromStation}
+        toStation={toStation}
+        setFromStation={setFromStation}
+        setToStation={setToStation}
+        handleSwap={handleSwap}
+        journeyDate={journeyDate}
+        setJourneyDate={setJourneyDate}
+        quota={quota}
+        setQuota={setQuota}
+        travelClass={searchClass}
+        setTravelClass={setSearchClass}
+      />
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={isSearching}
+          className="w-full sm:w-auto h-12 px-8 rounded-full text-white text-[16px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 shadow-md"
+          style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}
+        >
+          <Search className="w-4 h-4" aria-hidden="true" />
+          {isSearching ? 'Searching…' : 'Search trains'}
+        </button>
       </div>
     </form>
   );

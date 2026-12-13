@@ -420,7 +420,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
 
   const summaryField = ({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) => (
     <div className={`min-w-0 ${className}`}>
-      <span className="block text-[11px] font-medium uppercase tracking-wide text-[var(--rw-muted)] mb-1">{label}</span>
+      <span className="block text-[13px] text-[var(--rw-muted)] mb-0.5">{label}</span>
       <span className="block text-[15px] sm:text-[16px] font-medium text-[var(--rw-text)] truncate">{children}</span>
     </div>
   );
@@ -445,13 +445,27 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     {/* 2. Journey summary on a coloured band (modify-search bar) */}
     <div
       className="no-print"
-      style={{ background: 'linear-gradient(180deg, #0e1e54 0%, color-mix(in srgb, var(--rw-primary) 55%, #0e1e54) 100%)' }}
+      style={{ background: 'linear-gradient(180deg, #0e1e54 0%, #1a2d6b 100%)' }}
     >
       <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-4 pb-5 sm:pt-5 sm:pb-6">
       <section
         aria-label="Your search"
         className="z-30 rounded-[18px] border border-white/20 bg-[var(--rw-card)] shadow-[0_8px_24px_rgba(5,12,40,0.25)] px-4 sm:px-6 py-3 sm:py-4"
       >
+        {editOpen ? (
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <h2 className="text-[17px] font-bold text-[var(--rw-text)]">Modify search</h2>
+            <button
+              type="button"
+              onClick={onEditSearch}
+              aria-label="Close and keep the current search"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[14px] text-[var(--rw-muted)] hover:text-[var(--rw-text)] hover:bg-[var(--rw-bg)]"
+            >
+              <X className="w-4 h-4" aria-hidden="true" /> Cancel
+            </button>
+          </div>
+        ) : (
+          <>
         {/* Mobile: compact two-line summary */}
         <button
           type="button"
@@ -466,7 +480,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
               <span className="font-normal text-[var(--rw-muted)]"> · {routeLine}</span>
             </p>
             <p className="text-[13px] text-[var(--rw-muted)] truncate">
-              {formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
+              {shortDate(journeyDate) || formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
             </p>
           </div>
           <span className="rw-btn-secondary shrink-0 w-10 h-10 rounded-xl inline-flex items-center justify-center">
@@ -491,7 +505,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             </> })}
           </div>
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
-          {summaryField({ label: "Journey date", className: "flex-[1_1_120px]", children: <>
+          {summaryField({ label: "Travel date", className: "flex-[1_1_120px]", children: <>
             {shortDate(journeyDate) || formatLongDate(journeyDate)}
           </> })}
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
@@ -503,11 +517,13 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             {quotaName}
           </> })}
           <span className="shrink-0 h-11 px-6 rounded-full text-white text-[14px] font-bold uppercase tracking-wide ml-auto inline-flex items-center gap-1.5 shadow-md" style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}>
-            {editOpen ? 'Close' : 'Modify search'}
-            <ChevronDown className={`w-5 h-5 transition-transform ${editOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            Modify search
+            <ChevronDown className="w-5 h-5" aria-hidden="true" />
           </span>
         </button>
-        {editOpen && <div className="mt-4 pt-4 border-t border-[var(--rw-border)]">{editPanel}</div>}
+          </>
+        )}
+        {editOpen && <div>{editPanel}</div>}
       </section>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { localIsoDate, localIsoDateOffset } from '../../utils/time';
+import { haptic } from '../../utils/haptics';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -120,6 +121,7 @@ export const CalendarPopover: React.FC<CalendarPopoverProps> = ({ value, onSelec
   const shift = (n: number) => setView(({ y, m }) => ({ y: y + Math.floor((m + n) / 12), m: (((m + n) % 12) + 12) % 12 }));
 
   const pick = (d: string) => {
+    haptic('select');
     onSelect(d);
     onClose();
   };

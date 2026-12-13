@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront } from 'lucide-react';
+import { haptic } from '../../utils/haptics';
 import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
 import { getMultiDateAvailability, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
@@ -402,7 +403,10 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       key={id}
       type="button"
       aria-pressed={view === id}
-      onClick={() => setView(id)}
+      onClick={() => {
+        if (view !== id) haptic('select');
+        setView(id);
+      }}
       className={`m-press shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors inline-flex items-center gap-1.5 ${
         id === 'CONFIRMED'
           ? view === id

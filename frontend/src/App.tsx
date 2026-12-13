@@ -13,6 +13,10 @@ import {
   Ticket,
   MapPinned,
   Bot,
+  Vibrate,
+  Download,
+  ArrowUp,
+  WifiOff,
 } from 'lucide-react';
 import { HeroSection, SearchFieldsGrid } from './components/HeroSection';
 import { IRCTC_QUOTAS } from './constants';
@@ -37,6 +41,8 @@ import { searchRoutesREST, searchStations, checkSeatAlerts } from './services/ap
 import type { RouteItinerary, StationItem, WatchdogAlertItem } from './types';
 import { localIsoDate, localIsoDateOffset } from './utils/time';
 import { loadSeatAlerts, saveSeatAlerts, removeSeatAlert, isAlertExpired } from './utils/seatAlerts';
+import { haptic, hapticsSupported, setHapticsEnabled } from './utils/haptics';
+import { useOnline, useInstallPrompt, useHapticsSetting, useScrolledPast } from './utils/appExtras';
 
 interface RecentSearchItem {
   from: StationItem;
@@ -238,6 +244,22 @@ const MainApp: React.FC = () => {
 
   const openedAlertCount = seatAlerts.filter((a) => a.status === 'TRIGGERED' && !isAlertExpired(a)).length;
 
+  // Small app touches: vibration setting, install prompt, offline notice, back-to-top.
+  const hapticsOn = useHapticsSetting();
+  const { canInstall, install } = useInstallPrompt();
+  const online = useOnline();
+  const scrolledFar = useScrolledPast(900);
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (!online) {
+      wasOffline.current = true;
+      haptic('warning');
+    } else if (wasOffline.current) {
+      wasOffline.current = false;
+      showToast('You are back online.', 'info');
+    }
+  }, [online, showToast]);
+
   const handleBootComplete = useCallback(() => {
     setIsBooting(false);
   }, []);
@@ -247,7 +269,14 @@ const MainApp: React.FC = () => {
     try {
       const stored = localStorage.getItem('irctc_agent_recent_searches');
       if (stored) {
-        setRecentSearches(JSON.parse(stored).slice(0, 5));
+        const list = JSON.parse(stored).slice(0, 5);
+        setRecentSearches(list);
+        // Opening the homepage without a link: start from the last trip searched (stations only, the date stays tomorrow).
+        const params = new URLSearchParams(window.location.search);
+        if (!params.get('from') && list[0]?.from && list[0]?.to) {
+          setFromStation((cur) => cur ?? list[0].from);
+          setToStation((cur) => cur ?? list[0].to);
+        }
       }
     } catch {
       // Ignore storage errors
@@ -274,6 +303,7 @@ const MainApp: React.FC = () => {
 
   // Swap Stations
   const handleSwap = () => {
+    haptic('tap');
     const temp = fromStation;
     setFromStation(toStation);
     setToStation(temp);
@@ -334,6 +364,7 @@ const MainApp: React.FC = () => {
         const resp = await searchRoutesREST(src.code, dst.code, formattedDate, qCode, cls !== 'ALL' ? cls : undefined);
 
         if (resp.status === 'success') {
+          haptic((resp.routes || []).length ? 'success' : 'warning');
           setRoutes(resp.routes || []);
           setFetchedAt(resp.fetched_at || null);
         } else {
@@ -353,6 +384,7 @@ const MainApp: React.FC = () => {
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    haptic('tap');
     executeSearch(fromStation, toStation, journeyDate, quota);
   };
 
@@ -389,6 +421,7 @@ const MainApp: React.FC = () => {
 
   // Date strip selection handler
   const handleDateStripSelect = (isoDate: string) => {
+    haptic('select');
     setJourneyDate(isoDate);
     if (fromStation && toStation) {
       executeSearch(fromStation, toStation, isoDate, quota);
@@ -408,6 +441,44 @@ const MainApp: React.FC = () => {
 
   const showWorkspace = activeMode === 'OPTIMIZER' && hasSearched;
   const showHome = activeMode === 'OPTIMIZER' && !hasSearched;
+
+  // Tab title says what is on screen, so shared links and browser tabs are easy to tell apart.
+  useEffect(() => {
+    const base = 'Safarnama';
+    let title = `${base} — Find a confirmed train seat`;
+    if (activeMode === 'AGENT') title = `AI travel agent · ${base}`;
+    else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
+    else if (hasSearched && fromStation && toStation) {
+      const d = new Date(`${journeyDate}T00:00:00`);
+      const day = Number.isNaN(d.getTime()) ? '' : `, ${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+      title = `${fromStation.code} → ${toStation.code}${day} · ${base}`;
+    }
+    document.title = title;
+  }, [activeMode, hasSearched, fromStation, toStation, journeyDate]);
+
+  // Phone status bar colour follows light or dark mode.
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#0b1220' : '#ffffff');
+  }, [isDark]);
+
+  // Desktop shortcut: press "/" to jump to the From box (or open Modify search on the results page).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (activeMode !== 'OPTIMIZER') return;
+      e.preventDefault();
+      if (hasSearched) {
+        setIsEditOpen(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      document.querySelector<HTMLInputElement>('form[aria-label="Search trains"] input')?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeMode, hasSearched]);
 
   // Settings menu (shared by the home header and the results navigation)
   const menuRow =
@@ -452,6 +523,31 @@ const MainApp: React.FC = () => {
             </span>
             <span className={menuValue}>{use12Hour ? '12-hour' : '24-hour'}</span>
           </button>
+          {hapticsSupported() && (
+            <button type="button" role="switch" aria-checked={hapticsOn} onClick={() => setHapticsEnabled(!hapticsOn)} className={menuRow}>
+              <span className="flex items-center gap-2.5">
+                <Vibrate className="w-4 h-4 text-[var(--rw-muted)]" />
+                Vibration on tap
+              </span>
+              <span className={menuValue}>{hapticsOn ? 'On' : 'Off'}</span>
+            </button>
+          )}
+          {canInstall && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                install();
+              }}
+              className={menuRow}
+            >
+              <span className="flex items-center gap-2.5">
+                <Download className="w-4 h-4 text-[var(--rw-muted)]" />
+                Install Safarnama app
+              </span>
+              <span className={menuValue}>Free</span>
+            </button>
+          )}
 
           <div className="px-3 py-2.5">
             <span className="block text-[13px] mb-2">Accent colour</span>
@@ -593,6 +689,7 @@ const MainApp: React.FC = () => {
       <div
         className={`rw ${isBooting ? '' : 'm-ready'} ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
       >
+        <a href="#main" className="rw-skip-link">Skip to main content</a>
         {showWorkspace ? (
           <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
         ) : showHome ? null : (
@@ -605,7 +702,7 @@ const MainApp: React.FC = () => {
 
         {/* Main Body */}
         {activeMode === 'AGENT' ? (
-          <main key="agent" className="m-page flex-1 w-full mx-auto flex flex-col min-h-0 overflow-hidden">
+          <main key="agent" id="main" tabIndex={-1} className="m-page flex-1 w-full mx-auto flex flex-col min-h-0 overflow-hidden">
             <AgentChatView
               onOpenSchedule={(tNo, tName, b, a) =>
                 setActiveScheduleTrain({ no: tNo, name: tName, boarding: b, alighting: a })
@@ -632,7 +729,7 @@ const MainApp: React.FC = () => {
             />
           </main>
         ) : activeMode === 'VACANCY' ? (
-          <main key="vacancy" className="m-page flex-1 w-full">
+          <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <VacancyFinderView />
           </main>
         ) : (
@@ -675,7 +772,7 @@ const MainApp: React.FC = () => {
             />
           )}
           {hasSearched ? (
-            <main key="results" className="m-page flex-1 w-full">
+            <main key="results" id="main" tabIndex={-1} className="m-page flex-1 w-full">
               <ResultsWorkspace
                 fromStation={fromStation}
                 toStation={toStation}
@@ -696,7 +793,7 @@ const MainApp: React.FC = () => {
               />
             </main>
           ) : (
-            <main key="home" className="flex-1 w-full">
+            <main key="home" id="main" tabIndex={-1} className="flex-1 w-full">
               <HomeHighlights
                 recent={recentSearches}
                 onOpenRecent={openRecent}
@@ -710,6 +807,28 @@ const MainApp: React.FC = () => {
           )}
         </>
       )}
+
+        {!online && (
+          <div role="status" className="m-pop fixed z-[60] top-3 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] whitespace-nowrap flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B2942] text-white text-[13px] font-medium shadow-lg no-print">
+            <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+            You're offline · seats can't update
+          </div>
+        )}
+
+        {scrolledFar && activeMode !== 'AGENT' && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic('tap');
+              window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            }}
+            aria-label="Back to top"
+            title="Back to top"
+            className="m-totop m-pop m-press fixed z-30 right-4 sm:right-6 bottom-5 w-11 h-11 rounded-full bg-[var(--rw-card)] text-[var(--rw-text)] border border-[var(--rw-border)] shadow-[0_8px_24px_rgba(15,23,42,0.18)] flex items-center justify-center hover:border-[var(--rw-primary)] hover:text-[var(--rw-primary)] no-print"
+          >
+            <ArrowUp className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
 
         {isPnrModalOpen && <PnrStatusModal onClose={() => setIsPnrModalOpen(false)} />}
 

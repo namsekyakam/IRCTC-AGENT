@@ -6,6 +6,7 @@ import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
 import { CalendarPopover } from './ui/CalendarPopover';
 import { parseIso } from './results/resultUtils';
+import { haptic } from '../utils/haptics';
 
 const HEADLINE = 'Book smarter train journeys';
 
@@ -135,7 +136,10 @@ export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
           {calendarOpen && <CalendarPopover value={journeyDate} onSelect={setJourneyDate} onClose={() => setCalendarOpen(false)} />}
         </Cell>
         <Cell label="Class" value={travelClass === 'ALL' ? 'All' : travelClass} sub={classLabel} className="lg:border-r border-[var(--rw-border)]">
-          <select aria-label="Class" value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={overlayInput}>
+          <select aria-label="Class" value={travelClass} onChange={(e) => {
+            haptic('select');
+            setTravelClass(e.target.value);
+          }} className={overlayInput}>
             {CLASS_OPTIONS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -146,7 +150,10 @@ export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
         </Cell>
       </div>
       <Cell label="Quota" value={quotaName.replace(' Quota', '')} sub={quotaItem ? `${quota} quota` : ''}>
-        <select aria-label="Quota" value={quota} onChange={(e) => setQuota(e.target.value)} className={overlayInput}>
+        <select aria-label="Quota" value={quota} onChange={(e) => {
+            haptic('select');
+            setQuota(e.target.value);
+          }} className={overlayInput}>
           {IRCTC_QUOTAS.map((q) => (
             <option key={q.code} value={q.code}>
               {q.label}

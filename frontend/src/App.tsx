@@ -358,6 +358,8 @@ const MainApp: React.FC = () => {
         quota: qCode,
       });
       if (cls && cls !== 'ALL') urlParams.set('class', cls);
+      const trainsParam = new URLSearchParams(window.location.search).get('trains');
+      if (trainsParam) urlParams.set('trains', trainsParam);
       window.history.replaceState(null, '', `?${urlParams.toString()}`);
 
       try {
@@ -984,14 +986,18 @@ const MainApp: React.FC = () => {
                   endorsed by or run by IRCTC or Indian Railways. Tickets are booked only on the official IRCTC website or app.
                 </span>
               </div>
-              <a
-                href="https://www.irctc.co.in"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[var(--rw-primary)] font-medium hover:underline shrink-0"
-              >
-                Book on official IRCTC <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0">
+                <a href="/trains" className="text-[var(--rw-primary)] font-medium hover:underline">Train routes</a>
+                <a href="/guides" className="text-[var(--rw-primary)] font-medium hover:underline">Travel guides</a>
+                <a
+                  href="https://www.irctc.co.in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[var(--rw-primary)] font-medium hover:underline"
+                >
+                  Book on official IRCTC <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </span>
             </div>
             <div className="border-t border-[var(--rw-border)]">
               <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">

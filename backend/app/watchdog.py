@@ -1,19 +1,24 @@
 """
 IRCTC AGENT Seat Watchdog & Train Charting Preparation Engine.
-Tracks chart preparation timelines (1st Chart @ 4hrs, 2nd Chart @ 30mins)
+Tracks chart preparation timelines (1st Chart: 20:00 previous evening or 10 hrs before, 2nd Chart @ 30mins)
 and manages subscriber seat availability watchdogs.
 """
 
 from datetime import datetime, timedelta
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
 
 
 class WatchdogManager:
-    """Manages active seat availability watchdog subscriptions."""
-
-    def __init__(self):
-        self._alerts: Dict[str, Dict[str, Any]] = {}
+    """
+    Seat alerts. Alerts live in the visitor's own browser; the server only checks
+    them on request and never keeps a shared list, so one visitor can never see
+    another visitor's alerts.
+    """
 
     def subscribe(
         self,
@@ -24,72 +29,66 @@ class WatchdogManager:
         travel_class: str = "3A",
         quota: str = "GN",
         target_status: str = "AVAILABLE",
-        notify_channel: str = "browser_push",
-        contact: str = ""
+        **_ignored: Any,
     ) -> Dict[str, Any]:
-        alert_id = f"WD-{uuid.uuid4().hex[:8].upper()}"
-        alert_record = {
-            "id": alert_id,
-            "train_no": str(train_no),
+        """Builds a normalized alert record for the browser to keep."""
+        return {
+            "id": f"WD-{uuid.uuid4().hex[:8].upper()}",
+            "train_no": str(train_no).strip(),
             "doj": doj,
-            "from_stn": from_stn.upper(),
-            "to_stn": to_stn.upper(),
-            "travel_class": travel_class.upper(),
-            "quota": quota.upper(),
-            "target_status": target_status.upper(),
-            "notify_channel": notify_channel,
-            "contact": contact or "In-App Notification",
-            "created_at": datetime.now().isoformat(),
+            "from_stn": str(from_stn).upper().strip(),
+            "to_stn": str(to_stn).upper().strip(),
+            "travel_class": str(travel_class).upper().strip(),
+            "quota": str(quota).upper().strip() or "GN",
+            "target_status": "RAC" if str(target_status).upper() == "RAC" else "AVAILABLE",
+            "created_at": now_ist().isoformat(),
             "status": "ACTIVE",
             "last_checked": None,
-            "last_seen_seats": "Checking..."
+            "last_seen_seats": "Not checked yet",
         }
-        self._alerts[alert_id] = alert_record
-        return alert_record
 
-    def list_alerts(self) -> List[Dict[str, Any]]:
-        return list(self._alerts.values())
-
-    def remove_alert(self, alert_id: str) -> bool:
-        if alert_id in self._alerts:
-            del self._alerts[alert_id]
-            return True
-        return False
-
-    async def check_all(self, client) -> List[Dict[str, Any]]:
-        """Queries live seat status for all active subscriptions and flags transitions."""
+    async def check_alerts(self, client, alerts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Checks live seat status for the given alerts (at most 20) and flags any that are met."""
         results = []
-        for alert_id, alert in list(self._alerts.items()):
-            if alert["status"] != "ACTIVE":
+        for raw in alerts[:20]:
+            if not isinstance(raw, dict):
+                continue
+            alert = self.subscribe(
+                train_no=raw.get("train_no", ""),
+                doj=raw.get("doj", ""),
+                from_stn=raw.get("from_stn", ""),
+                to_stn=raw.get("to_stn", ""),
+                travel_class=raw.get("travel_class", "3A"),
+                quota=raw.get("quota", "GN"),
+                target_status=raw.get("target_status", "AVAILABLE"),
+            )
+            alert["id"] = str(raw.get("id") or alert["id"])[:40]
+            alert["created_at"] = raw.get("created_at") or alert["created_at"]
+            if not alert["train_no"] or not alert["from_stn"] or not alert["to_stn"]:
                 continue
             try:
-                trains = await client.fetch_trains(
-                    alert["from_stn"],
-                    alert["to_stn"],
-                    alert["doj"],
-                    alert["quota"]
-                )
+                trains = await client.fetch_trains(alert["from_stn"], alert["to_stn"], alert["doj"], alert["quota"])
                 target_train = next(
                     (t for t in trains if str(t.get("train_number")) == alert["train_no"]),
                     None
                 )
-                alert["last_checked"] = datetime.now().isoformat()
+                alert["last_checked"] = now_ist().isoformat()
                 if target_train:
                     avail = target_train.get("availability", {}).get(alert["travel_class"], {})
-                    raw_status = avail.get("raw_status") or "WL/REGRET"
-                    alert["last_seen_seats"] = raw_status
+                    alert["last_seen_seats"] = avail.get("raw_status") or "Not available"
                     is_target_met = (
                         (alert["target_status"] == "AVAILABLE" and avail.get("is_available")) or
                         (alert["target_status"] == "RAC" and (avail.get("is_available") or avail.get("is_rac")))
                     )
                     if is_target_met:
                         alert["status"] = "TRIGGERED"
-                        alert["triggered_at"] = datetime.now().isoformat()
-                results.append(alert)
-            except Exception as e:
-                alert["last_checked"] = datetime.now().isoformat()
-                alert["last_seen_seats"] = f"Error: {e}"
-                results.append(alert)
+                        alert["triggered_at"] = now_ist().isoformat()
+                else:
+                    alert["last_seen_seats"] = "Train not found on this date"
+            except Exception:
+                alert["last_checked"] = now_ist().isoformat()
+                alert["last_seen_seats"] = "Could not check right now"
+            results.append(alert)
         return results
 
 
@@ -98,24 +97,29 @@ def calculate_charting_status(
     journey_date_str: str
 ) -> Dict[str, Any]:
     """
-    Computes Indian Railways charting preparation status.
-    - 1st Chart: Generated 4 hours before departure (or previous night for early morning trains).
-    - 2nd Chart: Final chart generated 30 minutes before departure.
-    - Current Booking: Counter open between 1st & 2nd chart for unsold berths at base fare.
+    Computes Indian Railways charting preparation status (rules in force since 30 Dec 2025):
+    - 1st Chart: trains leaving 05:01-14:00 get their chart at 20:00 the previous evening;
+      all other trains get it 10 hours before departure.
+    - 2nd Chart: Final chart generated about 30 minutes before departure.
+    - Current Booking: Counter open between 1st & 2nd chart for unsold berths.
+    All times are Indian Standard Time.
     """
     try:
         dep_dt = datetime.strptime(f"{journey_date_str} {departure_time_str}", "%d-%m-%Y %H:%M")
     except Exception:
         # Fallback to today if format error
-        dep_dt = datetime.now() + timedelta(hours=5)
+        dep_dt = now_ist() + timedelta(hours=12)
 
-    now = datetime.now()
-    first_chart_dt = dep_dt - timedelta(hours=4)
+    now = now_ist()
+    dep_minutes = dep_dt.hour * 60 + dep_dt.minute
+    if 5 * 60 < dep_minutes <= 14 * 60:
+        first_chart_dt = (dep_dt - timedelta(days=1)).replace(hour=20, minute=0, second=0, microsecond=0)
+    else:
+        first_chart_dt = dep_dt - timedelta(hours=10)
     second_chart_dt = dep_dt - timedelta(minutes=30)
 
     mins_to_dep = int((dep_dt - now).total_seconds() / 60)
     mins_to_chart1 = int((first_chart_dt - now).total_seconds() / 60)
-    mins_to_chart2 = int((second_chart_dt - now).total_seconds() / 60)
 
     is_first_chart = now >= first_chart_dt
     is_second_chart = now >= second_chart_dt

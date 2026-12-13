@@ -8,12 +8,12 @@ import asyncio
 import json
 import logging
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 try:
-    from app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, get_mcp_tools_manifest
+    from app.agent.tools import TOOLS_BY_NAME, get_mcp_tools_manifest
 except ImportError:
-    from backend.app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, get_mcp_tools_manifest
+    from backend.app.agent.tools import TOOLS_BY_NAME, get_mcp_tools_manifest
 
 logger = logging.getLogger("IrctcAgent.MCP")
 

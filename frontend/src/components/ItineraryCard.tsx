@@ -21,7 +21,7 @@ import {
 import type { RouteItinerary } from '../types';
 import { useToast } from './Toast';
 import { useTheme } from '../context/ThemeContext';
-import { formatDisplayTime } from '../utils/time';
+import { formatDisplayTime, localIsoDate } from '../utils/time';
 import { StationArrow } from './StationArrow';
 
 interface ItineraryCardProps {
@@ -32,7 +32,7 @@ interface ItineraryCardProps {
   onOpenSchedule?: (trainNo: string, trainName: string, boarding: string, alighting: string, view?: 'LIST' | 'MAP' | 'LIVE') => void;
   onOpenCoachLayout?: (trainNo: string, trainName: string) => void;
   onOpenFareBreakdown?: (fare: number, travelClass: string, trainNo: string, trainName: string) => void;
-  onOpenWatchdog?: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string) => void;
+  onOpenWatchdog?: (trainNo: string, trainName: string, fromStn: string, toStn: string, travelClass: string, legDate?: string) => void;
   onOpenExportShare?: (itinerary: RouteItinerary) => void;
 }
 
@@ -76,7 +76,7 @@ const TYPE_THEME: Record<string, { bg: string; text: string; border: string; lab
 };
 
 function isoToday(): string {
-  return new Date().toISOString().split('T')[0];
+  return localIsoDate();
 }
 
 const CLASS_FULL_NAMES: Record<string, string> = {
@@ -202,7 +202,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
               >
                 <Radio className="w-3 h-3" />
                 Track this Train
-                <span className="text-[8px] font-black bg-orange-500 text-white px-1 py-0.5 rounded-sm leading-none">NEW</span>
+                <span className="text-[8px] font-black bg-[var(--rw-primary)] text-white px-1 py-0.5 rounded-sm leading-none">NEW</span>
               </button>
             )}
 
@@ -466,7 +466,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
           {onOpenWatchdog && (
             <button
               type="button"
-              onClick={() => onOpenWatchdog(leg1.train_no, leg1.train_name, leg1.from, leg1.to, itinerary.best_fare_class || '3A')}
+              onClick={() => onOpenWatchdog(leg1.train_no, leg1.train_name, leg1.from, leg1.to, itinerary.best_fare_class || '3A', leg1.dep_date)}
               className="inline-flex items-center justify-center gap-1 p-2 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition"
               title="Alert me when berths become available"
             >

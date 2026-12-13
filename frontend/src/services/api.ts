@@ -35,6 +35,10 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
+export const SERVER_UNREACHABLE =
+  "Couldn't reach the server. If the site was idle it may be waking up, which can take up to a minute. Please try again.";
+const SERVER_BUSY = 'The train data service is busy right now. Please try again in a moment.';
+
 export async function searchStations(query: string): Promise<StationItem[]> {
   if (!query || query.trim().length < 1) return [];
   const res = await fetch(`${getApiBaseUrl()}/api/stations/search?q=${encodeURIComponent(query.trim())}`);
@@ -94,9 +98,15 @@ export async function searchRoutesREST(
     params.set('class', preferredClass);
   }
 
-  const res = await fetch(`${getApiBaseUrl()}/api/search?${params.toString()}`);
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/search?${params.toString()}`);
+  } catch {
+    // The free server sleeps when idle and can take up to a minute to wake up.
+    throw new Error(SERVER_UNREACHABLE);
+  }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: 'Search request failed' }));
+    const err = await res.json().catch(() => ({ message: res.status >= 500 ? SERVER_BUSY : 'Search request failed' }));
     throw new Error(err.message || 'Search failed');
   }
   return res.json();
@@ -210,9 +220,15 @@ export async function getVacancyFinder(
   quota: string = 'GN'
 ): Promise<VacancyFinderResponse> {
   const params = new URLSearchParams({ train_no: trainNo, from, to, date, quota });
-  const res = await fetch(`${getApiBaseUrl()}/api/vacancy-finder?${params.toString()}`);
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/vacancy-finder?${params.toString()}`);
+  } catch {
+    throw new Error(SERVER_UNREACHABLE);
+  }
   if (!res.ok) {
-    throw new Error('Failed to fetch vacancy finder results');
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Could not fetch live data right now. Please try again.');
   }
   return res.json();
 }
@@ -225,34 +241,27 @@ export async function subscribeWatchdog(payload: {
   travel_class: string;
   quota: string;
   target_status?: string;
-  notify_channel?: string;
-  contact?: string;
 }): Promise<WatchdogAlertItem> {
   const res = await fetch(`${getApiBaseUrl()}/api/watchdog/subscribe`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error('Failed to subscribe watchdog alert');
+  if (!res.ok) throw new Error('Could not create the seat alert');
   return res.json();
 }
 
-export async function listWatchdogs(): Promise<WatchdogAlertItem[]> {
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/api/watchdog/list`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.alerts || [];
-  } catch {
-    return [];
-  }
-}
-
-export async function deleteWatchdog(alertId: string): Promise<boolean> {
-  const res = await fetch(`${getApiBaseUrl()}/api/watchdog/${encodeURIComponent(alertId)}`, {
-    method: 'DELETE',
+/** Asks the server to check live seats for the alerts kept in this browser. */
+export async function checkSeatAlerts(alerts: WatchdogAlertItem[]): Promise<WatchdogAlertItem[]> {
+  if (alerts.length === 0) return [];
+  const res = await fetch(`${getApiBaseUrl()}/api/watchdog/check`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alerts }),
   });
-  return res.ok;
+  if (!res.ok) throw new Error('Could not check seat alerts');
+  const data = await res.json();
+  return data.alerts || [];
 }
 
 export function getStreamUrl(fromCode: string, toCode: string, date: string, quota = 'GN'): string {

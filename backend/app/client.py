@@ -7,13 +7,14 @@ import asyncio
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Tuple
 try:
     from MultiFeatures.IndianRailway import confirmtkt
 except ImportError:
     class DummyConfirmTkt:
         def Confirmtkt(self):
             return self
+        async def available_trains(self, *args, **kwargs): return {}
         async def train_btwn_station(self, *args, **kwargs): return []
         async def check_seat(self, *args, **kwargs): return []
         async def train_schedule(self, *args, **kwargs): return {}
@@ -44,6 +45,16 @@ class AsyncTrainClient:
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._cache_ttl = cache_ttl_seconds
         self._lock = asyncio.Lock()
+        self._max_entries = 3000
+
+    def _prune_cache(self, now: float) -> None:
+        """Drops expired entries, then the oldest ones, to keep memory bounded."""
+        for k in [k for k, (ts, _) in self._cache.items() if now - ts >= self._cache_ttl]:
+            del self._cache[k]
+        overflow = len(self._cache) - self._max_entries
+        if overflow > 0:
+            for k, _ in sorted(self._cache.items(), key=lambda kv: kv[1][0])[:overflow]:
+                del self._cache[k]
 
     def _cache_key(self, src: str, dest: str, doj: str, quota: str) -> str:
         return f"{src.upper()}:{dest.upper()}:{doj}:{quota.upper()}"
@@ -85,6 +96,8 @@ class AsyncTrainClient:
 
                     async with self._lock:
                         self._cache[key] = (now, normalized)
+                        if len(self._cache) > self._max_entries:
+                            self._prune_cache(now)
                     return normalized
 
                 except Exception as e:

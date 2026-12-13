@@ -7,7 +7,7 @@ import asyncio
 import datetime
 import logging
 import re
-from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 try:
     from app.client import AsyncTrainClient
@@ -20,7 +20,6 @@ try:
     )
     from app.scorer import ItineraryScorer
     from app.stations import (
-        CITY_CLUSTERS,
         STATIONS_BY_CODE,
         get_cluster_station_codes,
         haversine_distance,
@@ -37,12 +36,16 @@ except ImportError:
     )
     from backend.app.scorer import ItineraryScorer
     from backend.app.stations import (
-        CITY_CLUSTERS,
         STATIONS_BY_CODE,
         get_cluster_station_codes,
         haversine_distance,
     )
     from backend.app.rail_metadata import classify_train
+
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
 
 logger = logging.getLogger("IrctcAgent.Engine")
 
@@ -70,7 +73,7 @@ def parse_duration_to_minutes(dur_str: str) -> int:
 def normalize_date_ddmmyyyy(date_str: str) -> str:
     """Normalizes any date string (YYYY-MM-DD, DD-MM-YYYY, YYYY/MM/DD, DD/MM/YYYY) into DD-MM-YYYY."""
     if not date_str:
-        return datetime.datetime.now().strftime("%d-%m-%Y")
+        return now_ist().strftime("%d-%m-%Y")
     clean = str(date_str).strip().replace("/", "-")
     parts = clean.split("-")
     if len(parts) == 3:

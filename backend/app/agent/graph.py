@@ -30,11 +30,16 @@ except ImportError:
     StateGraph = None
 
 try:
-    from app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, deduplicate_routes, STATE_TO_PRIMARY_HUBS
+    from app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, deduplicate_routes
     from app.agent.fallback_agent import SmartFallbackAgent
 except ImportError:
-    from backend.app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, deduplicate_routes, STATE_TO_PRIMARY_HUBS
+    from backend.app.agent.tools import ALL_AGENT_TOOLS, TOOLS_BY_NAME, deduplicate_routes
     from backend.app.agent.fallback_agent import SmartFallbackAgent
+
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
 
 logger = logging.getLogger("IrctcAgent.Graph")
 
@@ -346,10 +351,10 @@ class IrctcAgentOrchestrator:
             model_with_tools = model.bind_tools(ALL_AGENT_TOOLS)
 
             # Build message history for LangChain with dynamic date context
-            from datetime import datetime, timedelta
-            today_str = datetime.now().strftime("%d-%m-%Y")
-            day_name = datetime.now().strftime("%A, %d %B %Y")
-            tomorrow_str = (datetime.now() + timedelta(days=1)).strftime("%d-%m-%Y")
+            from datetime import timedelta
+            today_str = now_ist().strftime("%d-%m-%Y")
+            day_name = now_ist().strftime("%A, %d %B %Y")
+            tomorrow_str = (now_ist() + timedelta(days=1)).strftime("%d-%m-%Y")
 
             dynamic_system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
                 today_str=today_str,

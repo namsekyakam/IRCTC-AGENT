@@ -136,8 +136,9 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   --rw-text: #1B2942;
   /* Spec asks for #788497; nudged slightly darker so small text keeps 4.5:1 contrast on white. */
   --rw-muted: #6B778A;
-  --rw-primary: #2858D8;
-  --rw-primary-soft: #EBF0FC;
+  /* Follows the accent colour chosen in Settings (default: rail indigo). */
+  --rw-primary: var(--accent, #3153DA);
+  --rw-primary-soft: color-mix(in srgb, var(--rw-primary) 9%, white);
   --rw-line: #BFD0F5;
   --rw-green: #21764F;
   --rw-green-soft: #E7F3EC;
@@ -163,8 +164,8 @@ html.dark .rw {
   --rw-chip: #202939;
   --rw-text: #E7ECF4;
   --rw-muted: #9AA6B8;
-  --rw-primary: #7397F7;
-  --rw-primary-soft: #1C2A4B;
+  --rw-primary: color-mix(in srgb, var(--accent, #3153DA) 62%, white);
+  --rw-primary-soft: color-mix(in srgb, var(--accent, #3153DA) 22%, #161D28);
   --rw-line: #3A4E80;
   --rw-green: #6BCB9C;
   --rw-green-soft: #14301F;
@@ -314,8 +315,12 @@ html:not(.dark) .rw-warm {
   --rw-chip: #F1ECE4;
   --rw-text: #20232B;
   --rw-muted: #686F7A;
-  --rw-primary: #3153DA;
-  --rw-primary-soft: #ECEFFC;
   --rw-green: #315846;
   --rw-amber: #A5650F;
 }
+
+.rw-ai-btn[aria-current="page"] { background: var(--rw-primary); color: #fff; }
+.rw-nav-hero .rw-settings-btn { background: #fff; border-color: transparent; color: #20232B; }
+
+/* Pages that still use the older zinc/mono styling pick up the workspace font and accent. */
+.rw .font-mono { font-family: inherit; }

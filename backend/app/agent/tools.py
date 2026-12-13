@@ -5,10 +5,9 @@ multi-date calendars, route optimization, same-train split discovery, and fare c
 """
 
 import asyncio
-import json
 import logging
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from langchain_core.tools import tool
@@ -24,14 +23,19 @@ except ImportError:
 
 try:
     from app.engine import PublicSearchEngine, normalize_date_ddmmyyyy
-    from app.stations import search_stations, STATIONS_BY_CODE, get_cluster_station_codes
-    from app.rail_metadata import calculate_fare_breakdown, ALL_QUOTAS, TRAIN_CATEGORIES
+    from app.stations import search_stations, STATIONS_BY_CODE
+    from app.rail_metadata import calculate_fare_breakdown
     from app.watchdog import calculate_charting_status
 except ImportError:
     from backend.app.engine import PublicSearchEngine, normalize_date_ddmmyyyy
-    from backend.app.stations import search_stations, STATIONS_BY_CODE, get_cluster_station_codes
-    from backend.app.rail_metadata import calculate_fare_breakdown, ALL_QUOTAS, TRAIN_CATEGORIES
+    from backend.app.stations import search_stations, STATIONS_BY_CODE
+    from backend.app.rail_metadata import calculate_fare_breakdown
     from backend.app.watchdog import calculate_charting_status
+
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
 
 logger = logging.getLogger("IrctcAgent.Tools")
 _engine = PublicSearchEngine()
@@ -370,7 +374,7 @@ async def get_train_schedule(train_no: str, date: Optional[str] = None) -> Dict[
     try:
         from MultiFeatures.IndianRailway import confirmtkt
         ct = confirmtkt.Confirmtkt()
-        use_date = normalize_date_ddmmyyyy(date) if date else datetime.now().strftime("%d-%m-%Y")
+        use_date = normalize_date_ddmmyyyy(date) if date else now_ist().strftime("%d-%m-%Y")
         raw = await ct.train_schedule(int(clean_no), use_date)
         if not raw or not isinstance(raw, dict):
             return {"error": f"Schedule not found for train {clean_no}."}
@@ -513,18 +517,18 @@ RAIL_KNOWLEDGE_BASE = {
     "cancellation": {
         "title": "IRCTC Ticket Cancellation & Refund Slabs",
         "points": [
-            "48+ hours before departure: Flat clerkage deduction — 1A/EC: ₹240, 2A: ₹200, 3A/3E/CC: ₹180, SL: ₹120, 2S: ₹60 per passenger.",
-            "Between 48 hours & 12 hours before departure: 25% of fare (subject to minimum clerkage).",
-            "Between 12 hours & 4 hours (or chart preparation): 50% of fare deducted.",
-            "After Chart Preparation (< 4 hours): No refund on confirmed tickets; TDR must be filed online for exceptional cancellations."
+            "More than 72 hours before departure: Full refund minus a flat cancellation charge per passenger (1A/EC: ₹240, 2A: ₹200, 3A/3E/CC: ₹180, SL: ₹120, 2S: ₹60).",
+            "Between 72 hours & 24 hours before departure: 25% of fare deducted.",
+            "Between 24 hours & 8 hours before departure: 50% of fare deducted.",
+            "Less than 8 hours before departure: No refund on confirmed tickets (new slabs rolled out in April 2026; always confirm the current rule on IRCTC)."
         ]
     },
     "charting": {
         "title": "Chart Preparation & Current Booking Vacancy",
         "points": [
-            "First Chart: Finalized at least 4 hours before the scheduled train departure from originating station (or previous evening at 20:00 for trains leaving before 08:00 AM).",
-            "Second Chart: Prepared 30 minutes before departure after re-allocating vacant berths or short cancellations.",
-            "Current Booking: Unsold vacant berths after 1st chart are available at a 10% discount on base fare until 30 minutes prior to departure."
+            "First Chart: Trains leaving between 05:01 and 14:00 get their chart by 20:00 the previous evening; all other trains get it at least 10 hours before departure (rule in force since 30 Dec 2025).",
+            "Second Chart: Prepared about 30 minutes before departure after re-allocating vacant berths or short cancellations.",
+            "Current Booking: Berths still vacant after the first chart can be booked online until the second chart is prepared."
         ]
     },
     "rac": {
@@ -578,7 +582,7 @@ async def web_search_rail_intel(query: str) -> Dict[str, Any]:
             category = "IRCTC Official Travel Guidelines"
             matched_points = [
                 "Tatkal AC booking opens at 10:00 AM; Sleeper/Non-AC opens at 11:00 AM one day before origin departure.",
-                "First charting occurs 4 hours prior to departure; second charting occurs 30 minutes prior.",
+                "First chart: 20:00 the previous evening for trains leaving 05:01-14:00, otherwise about 10 hours before departure; second chart about 30 minutes before.",
                 "Unsold vacant berths post-charting can be booked directly online via 'Current Booking'.",
                 "Senior citizen lower berth quotas (SS) are reserved for men 60+ and women 45+ traveling solo.",
                 "Same-train split ticket booking allows passengers to reserve consecutive legs on the same train when direct end-to-end seats are waitlisted."

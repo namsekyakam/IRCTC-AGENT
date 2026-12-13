@@ -3,8 +3,8 @@ import { ArrowRightLeft, Search, Train, Zap, ShieldCheck, CalendarDays, Armchair
 import { StationInput } from './StationInput';
 import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
+import { localIsoDate } from '../utils/time';
 
-const TODAY_ISO = new Date().toISOString().split('T')[0];
 
 const CLASS_OPTIONS: [string, string][] = [
   ['ALL', 'All classes'],
@@ -88,7 +88,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <FieldIcon>
             <CalendarDays className="w-4 h-4" />
           </FieldIcon>
-          <input type="date" value={journeyDate} min={TODAY_ISO} onChange={(e) => setJourneyDate(e.target.value)} className={fieldCls} />
+          <input type="date" value={journeyDate} min={localIsoDate()} onChange={(e) => setJourneyDate(e.target.value)} className={fieldCls} />
         </label>
         <label className="relative block">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Class</span>

@@ -20,6 +20,10 @@ for p in [_root_dir, _backend_dir, _current_dir]:
         sys.path.insert(0, p)
 
 from dotenv import load_dotenv
+try:
+    from app.timeutil import now_ist
+except ImportError:
+    from backend.app.timeutil import now_ist
 load_dotenv()
 load_dotenv(os.path.join(_backend_dir, ".env"))
 
@@ -141,7 +145,7 @@ async def get_popular_stations():
 def normalize_date_ddmmyyyy(date_str: str) -> str:
     """Normalizes any date input (YYYY-MM-DD, DD-MM-YYYY, YYYY/MM/DD, DD/MM/YYYY) into DD-MM-YYYY."""
     if not date_str:
-        return datetime.now().strftime("%d-%m-%Y")
+        return now_ist().strftime("%d-%m-%Y")
     clean = str(date_str).strip().replace("/", "-")
     parts = clean.split("-")
     if len(parts) == 3:
@@ -150,6 +154,17 @@ def normalize_date_ddmmyyyy(date_str: str) -> str:
         elif len(parts[2]) == 4:  # DD-MM-YYYY
             return f"{parts[0].zfill(2)}-{parts[1].zfill(2)}-{parts[2]}"
     return clean
+
+
+def journey_date_error(norm_date: str) -> Optional[str]:
+    """Returns a friendly message if the journey date is not a real date or is already in the past (IST)."""
+    try:
+        d = datetime.strptime(norm_date, "%d-%m-%Y").date()
+    except ValueError:
+        return "Please choose a valid journey date."
+    if d < now_ist().date() - timedelta(days=1):
+        return "That journey date is in the past. Please choose today or a later date."
+    return None
 
 
 @app.get("/api/search")
@@ -169,6 +184,9 @@ async def search_routes(
         return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination stations cannot be the same."})
 
     norm_date = normalize_date_ddmmyyyy(date)
+    date_err = journey_date_error(norm_date)
+    if date_err:
+        return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
     cache_key = f"{src}:{dst}:{norm_date}:{quota.upper()}:{preferred_class or 'ALL'}"
     cached = await search_cache.get(cache_key)
     if cached:
@@ -224,6 +242,9 @@ async def stream_search_routes(
         return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination stations cannot be the same."})
 
     norm_date = normalize_date_ddmmyyyy(date)
+    date_err = journey_date_error(norm_date)
+    if date_err:
+        return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
 
     async def event_generator():
         try:
@@ -237,7 +258,6 @@ async def stream_search_routes(
 
 
 _ct_instance = None
-_SCHEDULE_CACHE = {}
 
 
 def _get_ct_instance():
@@ -255,7 +275,7 @@ async def get_train_schedule(train_no: str, date: Optional[str] = Query(None)):
     if not clean_no:
         return JSONResponse(status_code=400, content={"error": "Invalid train number"})
 
-    use_date = normalize_date_ddmmyyyy(date) if date else datetime.now().strftime("%d-%m-%Y")
+    use_date = normalize_date_ddmmyyyy(date) if date else now_ist().strftime("%d-%m-%Y")
     cache_key = f"{clean_no}_{use_date}"
     cached = await schedule_cache.get(cache_key)
     if cached:
@@ -318,7 +338,7 @@ async def get_live_train_status(train_no: str, date: Optional[str] = Query(None)
     if not clean_no:
         return JSONResponse(status_code=400, content={"error": "Invalid train number"})
 
-    use_date = normalize_date_ddmmyyyy(date) if date else datetime.now().strftime("%d-%m-%Y")
+    use_date = normalize_date_ddmmyyyy(date) if date else now_ist().strftime("%d-%m-%Y")
 
     try:
         ct = _get_ct_instance()
@@ -481,6 +501,8 @@ async def search_trains_by_name_or_number(q: str = Query("", description="Train 
             for item in (raw or [])
             if item.get("Key")
         ][:10]
+        if len(_TRAIN_SEARCH_CACHE) > 2000:
+            _TRAIN_SEARCH_CACHE.clear()
         _TRAIN_SEARCH_CACHE[cache_key] = results
         return results
     except Exception as e:
@@ -498,8 +520,9 @@ async def get_pnr_status(pnr: str):
     try:
         ct = _get_ct_instance()
         raw = await ct.pnr_info(int(clean_pnr))
-        if not raw or raw.get("Error"):
-            return JSONResponse(status_code=404, content={"error": raw.get("Error") or "PNR not found"})
+        if not raw or not isinstance(raw, dict) or raw.get("Error"):
+            message = raw.get("Error") if isinstance(raw, dict) else None
+            return JSONResponse(status_code=404, content={"error": message or "PNR not found"})
 
         return {
             "pnr": clean_pnr,
@@ -542,6 +565,9 @@ async def vacancy_finder(
         return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination stations cannot be the same."})
 
     norm_date = normalize_date_ddmmyyyy(date)
+    date_err = journey_date_error(norm_date)
+    if date_err:
+        return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
     try:
         result = await engine.find_vacancy_and_hops(train_no, src, dst, norm_date, quota)
         if result.get("found") and result.get("departure_time"):
@@ -556,38 +582,25 @@ async def vacancy_finder(
 
 @app.post("/api/watchdog/subscribe")
 async def subscribe_watchdog(payload: dict):
-    """Subscribes an alert for seat availability changes on a train."""
-    raw_doj = payload.get("doj", "")
-    norm_doj = normalize_date_ddmmyyyy(raw_doj)
+    """Creates a seat alert record. The browser keeps it; nothing personal is stored on the server."""
     return watchdog_manager.subscribe(
         train_no=payload.get("train_no", ""),
-        doj=norm_doj,
+        doj=normalize_date_ddmmyyyy(payload.get("doj", "")),
         from_stn=payload.get("from_stn", ""),
         to_stn=payload.get("to_stn", ""),
         travel_class=payload.get("travel_class", "3A"),
         quota=payload.get("quota", "GN"),
         target_status=payload.get("target_status", "AVAILABLE"),
-        notify_channel=payload.get("notify_channel", "browser_push"),
-        contact=payload.get("contact", "")
     )
 
 
-@app.get("/api/watchdog/list")
-async def list_watchdogs():
-    """Returns active watchlist alert subscriptions."""
-    return {"alerts": watchdog_manager.list_alerts()}
-
-
-@app.delete("/api/watchdog/{alert_id}")
-async def delete_watchdog(alert_id: str):
-    """Removes an active seat watchdog alert."""
-    return {"success": watchdog_manager.remove_alert(alert_id)}
-
-
 @app.post("/api/watchdog/check")
-async def trigger_watchdog_check():
-    """Checks live seat status for active watchdog subscriptions."""
-    updated = await watchdog_manager.check_all(engine.client)
+async def trigger_watchdog_check(payload: Optional[dict] = None):
+    """Checks live seat status for the alerts the browser sends (it keeps its own list)."""
+    alerts = (payload or {}).get("alerts") or []
+    if not isinstance(alerts, list):
+        return JSONResponse(status_code=400, content={"error": "alerts must be a list"})
+    updated = await watchdog_manager.check_alerts(engine.client, alerts)
     return {"checked_count": len(updated), "alerts": updated}
 
 

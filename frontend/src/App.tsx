@@ -880,8 +880,8 @@ const MainApp: React.FC = () => {
           <footer className="border-t border-[var(--rw-border)] mt-10 no-print">
             <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
               <div className="flex items-center gap-2.5">
-                <img src="/safarnama-logo.png" alt="Safarnama" className="h-9 w-auto dark:hidden" />
-                <img src="/safarnama-logo-light.png" alt="Safarnama" className="h-9 w-auto hidden dark:block" />
+                <img src="/safarnama-logo.png" alt="Safarnama" className="h-10 w-auto dark:hidden" />
+                <img src="/safarnama-logo-light.png" alt="Safarnama" className="h-10 w-auto hidden dark:block" />
                 <span>
                   <strong className="text-[var(--rw-text)]">Safarnama is an independent information site.</strong> It is not affiliated with,
                   endorsed by or run by IRCTC or Indian Railways. Tickets are booked only on the official IRCTC website or app.

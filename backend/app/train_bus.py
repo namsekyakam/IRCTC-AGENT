@@ -278,6 +278,19 @@ class TrainBusPlanner:
         return out
 
     @staticmethod
+    def _walkable(prev: Leg, nxt: Leg) -> bool:
+        """A change of trains must be at the same station, or another one in the same town
+        with time to get across: a search can return a train to a nearby city's station."""
+        a, b = prev.train["to_station"], nxt.train["from_station"]
+        if a == b:
+            return True
+        sa, sb = _station(a), _station(b)
+        if not sa or not sb or not sa.lat or not sb.lat:
+            return False
+        km = _km(sa, sb)
+        return km <= 12 and (nxt.dep - prev.arr).total_seconds() / 60 >= 60 + 4 * km
+
+    @staticmethod
     def _buffer(prev: Leg, nxt_mode: str, place: Place) -> int:
         """Minutes needed to change at a place."""
         if prev.mode == "train" and nxt_mode == "train":
@@ -340,6 +353,8 @@ class TrainBusPlanner:
                 if c.dep > hi or (best and c.dep >= best.arr):
                     break
                 if c.dep < ready + datetime.timedelta(minutes=self._buffer(prev, c.mode, a)):
+                    continue
+                if prev.mode == "train" and c.mode == "train" and not self._walkable(prev, c):
                     continue
                 if best is None or c.arr < best.arr or (c.arr == best.arr and c.mode == "train"):
                     best = c

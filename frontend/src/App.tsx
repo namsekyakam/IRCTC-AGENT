@@ -591,7 +591,7 @@ const MainApp: React.FC = () => {
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
       <div
-        className={`rw ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
+        className={`rw ${isBooting ? '' : 'm-ready'} ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
       >
         {showWorkspace ? (
           <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
@@ -605,7 +605,7 @@ const MainApp: React.FC = () => {
 
         {/* Main Body */}
         {activeMode === 'AGENT' ? (
-          <main className="flex-1 w-full mx-auto flex flex-col min-h-0 overflow-hidden">
+          <main key="agent" className="m-page flex-1 w-full mx-auto flex flex-col min-h-0 overflow-hidden">
             <AgentChatView
               onOpenSchedule={(tNo, tName, b, a) =>
                 setActiveScheduleTrain({ no: tNo, name: tName, boarding: b, alighting: a })
@@ -632,7 +632,7 @@ const MainApp: React.FC = () => {
             />
           </main>
         ) : activeMode === 'VACANCY' ? (
-          <main className="flex-1 w-full">
+          <main key="vacancy" className="m-page flex-1 w-full">
             <VacancyFinderView />
           </main>
         ) : (
@@ -675,7 +675,7 @@ const MainApp: React.FC = () => {
             />
           )}
           {hasSearched ? (
-            <main className="flex-1 w-full">
+            <main key="results" className="m-page flex-1 w-full">
               <ResultsWorkspace
                 fromStation={fromStation}
                 toStation={toStation}
@@ -696,7 +696,7 @@ const MainApp: React.FC = () => {
               />
             </main>
           ) : (
-            <main className="flex-1 w-full">
+            <main key="home" className="flex-1 w-full">
               <HomeHighlights
                 recent={recentSearches}
                 onOpenRecent={openRecent}

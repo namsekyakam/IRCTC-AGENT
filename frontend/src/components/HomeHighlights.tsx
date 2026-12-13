@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, History, Link2, ShieldCheck, Ticket, TrainFront } from 'lucide-react';
 import type { StationItem } from '../types';
 import { formatLongDate } from './results/resultUtils';
+import { useReveal } from '../utils/useReveal';
 
 interface RecentItem {
   from: StationItem;
@@ -52,22 +53,25 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
   // to the same city never look identical. "All Stations" entries show the city.
   const stationLabel = (s: StationItem) => (/all stations/i.test(s.name) ? city(s) : stationName(s));
 
+  const revealRef = useReveal<HTMLDivElement>([recent.length]);
+
   return (
-    <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-10">
+    <div ref={revealRef} className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-10">
       {recent.length > 0 && (
         <section aria-labelledby="home-recent">
-          <h2 id="home-recent" className="flex items-center gap-2 text-[18px] font-semibold mb-3">
+          <h2 id="home-recent" className="m-reveal flex items-center gap-2 text-[18px] font-semibold mb-3">
             <History className="w-5 h-5 text-[var(--rw-muted)]" aria-hidden="true" />
             Pick up where you left off
           </h2>
           {/* A wrapping grid, so no card is ever cut off at the screen edge */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {recent.map((r) => (
+            {recent.map((r, i) => (
               <button
                 key={`${r.from.code}-${r.to.code}-${r.date}`}
                 type="button"
                 onClick={() => onOpenRecent(r)}
-                className="group flex items-center gap-3 text-left rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 py-3 hover:border-[var(--rw-primary)] transition"
+                style={{ '--i': i + 1 } as React.CSSProperties}
+                className="m-reveal m-lift m-press group flex items-center gap-3 text-left rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 py-3 hover:border-[var(--rw-primary)] transition"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-1.5 text-[15px] font-semibold leading-snug">
@@ -83,7 +87,7 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
                   </span>
                 </span>
                 <ArrowRight
-                  className="w-4 h-4 shrink-0 text-[var(--rw-muted)] group-hover:text-[var(--rw-primary)] transition"
+                  className="m-arrow w-4 h-4 shrink-0 text-[var(--rw-muted)] group-hover:text-[var(--rw-primary)] transition"
                   aria-hidden="true"
                 />
               </button>
@@ -95,7 +99,7 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
       {/* Important tip: short, one row of three steps */}
       <section
         aria-labelledby="home-connecting"
-        className="rounded-[20px] border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] p-4 sm:p-5"
+        className="m-reveal rounded-[20px] border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] p-4 sm:p-5"
       >
         <div className="flex items-start gap-3">
           <span className="shrink-0 w-9 h-9 rounded-xl bg-[var(--rw-amber)] text-white flex items-center justify-center" aria-hidden="true">
@@ -130,17 +134,18 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
       </section>
 
       <section aria-labelledby="home-popular">
-        <h2 id="home-popular" className="text-[18px] font-semibold">
+        <h2 id="home-popular" className="m-reveal text-[18px] font-semibold">
           Popular routes
         </h2>
-        <p className="text-[14px] text-[var(--rw-muted)] mb-4">Tap one to fill in the search, then pick your date.</p>
+        <p className="m-reveal text-[14px] text-[var(--rw-muted)] mb-4">Tap one to fill in the search, then pick your date.</p>
         <div className="flex flex-wrap gap-2">
-          {POPULAR_ROUTES.map(([from, to]) => (
+          {POPULAR_ROUTES.map(([from, to], i) => (
             <button
               key={`${from.code}-${to.code}`}
               type="button"
               onClick={() => onPickRoute(from, to)}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[14px] hover:border-[var(--rw-primary)] hover:text-[var(--rw-primary)] transition"
+              style={{ '--i': i } as React.CSSProperties}
+              className="m-reveal m-press inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[14px] hover:border-[var(--rw-primary)] hover:text-[var(--rw-primary)] transition"
             >
               {city(from)} <ArrowRight className="w-3.5 h-3.5 opacity-60" aria-hidden="true" /> {city(to)}
             </button>

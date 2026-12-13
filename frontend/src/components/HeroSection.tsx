@@ -7,6 +7,8 @@ import type { StationItem } from '../types';
 import { CalendarPopover } from './ui/CalendarPopover';
 import { parseIso } from './results/resultUtils';
 
+const HEADLINE = 'Book smarter train journeys';
+
 const CLASS_OPTIONS: [string, string][] = [
   ['ALL', 'All classes'],
   ['1A', 'AC First Class'],
@@ -180,12 +182,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       <div className="relative h-[300px] sm:h-[340px]">
         {/* Only the photo is clipped, so the Settings menu can open over the search card */}
         <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
-          <img
-            src="/hero-train.jpg"
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
-            fetchPriority="high"
-          />
+          <div className="m-parallax absolute inset-x-0 -top-[70px] bottom-0">
+            <img
+              src="/hero-train.jpg"
+              alt=""
+              className="m-settle absolute inset-0 w-full h-full object-cover object-[65%_60%]"
+              fetchPriority="high"
+            />
+          </div>
           <div
             className="absolute inset-0"
             style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
@@ -193,13 +197,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
         <div className="relative z-30">{nav}</div>
         <div className="relative max-w-[1180px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8">
-          <h1 className="text-[26px] sm:text-[36px] font-extrabold tracking-tight text-white leading-tight">Book smarter train journeys</h1>
-          <p className="mt-1 text-[15px] sm:text-[17px] text-white/85">Live seats, same-train splits and alternate routes, all in one search.</p>
+          <h1 className="m-words text-[26px] sm:text-[36px] font-extrabold tracking-tight text-white leading-tight" aria-label={HEADLINE}>
+            {HEADLINE.split(' ').map((w, i) => (
+              <React.Fragment key={i}>
+                <span className="m-word" aria-hidden="true">
+                  <span style={{ '--w': i } as React.CSSProperties}>{w}</span>
+                </span>{' '}
+              </React.Fragment>
+            ))}
+          </h1>
+          <p className="m-intro mt-1 text-[15px] sm:text-[17px] text-white/85" style={{ '--d': '380ms' } as React.CSSProperties}>Live seats, same-train splits and alternate routes, all in one search.</p>
         </div>
       </div>
 
       {/* Search card overlapping the band */}
-      <div className="relative z-10 max-w-[1180px] mx-auto px-3 sm:px-6 -mt-[120px] sm:-mt-[130px]">
+      <div className="m-intro relative z-10 max-w-[1180px] mx-auto px-3 sm:px-6 -mt-[120px] sm:-mt-[130px]" style={{ '--d': '220ms' } as React.CSSProperties}>
         <form
           onSubmit={onSubmit}
           aria-label="Search trains"
@@ -213,13 +225,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   type="button"
                   onClick={onClick}
                   aria-current={active ? 'page' : undefined}
-                  className={`shrink-0 flex flex-col items-center gap-1 px-3 sm:px-5 pt-1.5 pb-2.5 border-b-[3px] text-[12px] sm:text-[13px] transition-colors ${
+                  className={`m-tab m-press shrink-0 flex flex-col items-center gap-1 px-3 sm:px-5 pt-1.5 pb-2.5 border-b-[3px] text-[12px] sm:text-[13px] transition-colors ${
                     active
                       ? 'border-[var(--rw-primary)] text-[var(--rw-primary)] font-bold'
                       : 'border-transparent text-[var(--rw-muted)] hover:text-[var(--rw-text)]'
                   }`}
                 >
-                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  <Icon className="m-tab-icon w-6 h-6" aria-hidden="true" />
                   {label}
                 </button>
               ))}
@@ -250,7 +262,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <button
             type="submit"
             disabled={isSearching}
-            className="absolute left-1/2 -translate-x-1/2 -bottom-7 h-14 w-[220px] sm:w-[260px] rounded-full text-white text-[20px] font-extrabold tracking-wide uppercase shadow-[0_10px_24px_rgba(37,70,200,0.35)] hover:brightness-105 disabled:opacity-70 transition"
+            className="m-press m-shine absolute left-1/2 -translate-x-1/2 -bottom-7 h-14 w-[220px] sm:w-[260px] rounded-full text-white text-[20px] font-extrabold tracking-wide uppercase shadow-[0_10px_24px_rgba(37,70,200,0.35)] hover:brightness-105 disabled:opacity-70 transition"
             style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}
           >
             {isSearching ? 'Searching…' : 'Search'}
@@ -259,7 +271,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       </div>
 
       {/* Trust row */}
-      <div className="max-w-[1180px] mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-14 px-4 text-[13px] sm:text-[14px] font-medium text-[var(--rw-muted)]">
+      <div className="m-intro max-w-[1180px] mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-14 px-4 text-[13px] sm:text-[14px] font-medium text-[var(--rw-muted)]" style={{ '--d': '480ms' } as React.CSSProperties}>
         <span className="flex items-center gap-1.5">
           <Train className="w-4 h-4" aria-hidden="true" />
           8,566+ stations

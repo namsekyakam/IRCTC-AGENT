@@ -61,8 +61,8 @@ const Timeline: React.FC<{ duration: string; caption?: string; compact?: boolean
     <span className={`${compact ? 'text-[12px]' : 'text-[14px]'} whitespace-nowrap font-semibold text-[var(--rw-text)] mb-1.5`}>{duration || 'Not available'}</span>
     <div className="w-full flex items-center" aria-hidden="true">
       <span className="w-2.5 h-2.5 rounded-full bg-[var(--rw-primary)] shrink-0" />
-      <span className="flex-1 h-[2px] bg-[var(--rw-line)]" />
-      <span className="w-2.5 h-2.5 rounded-full bg-[var(--rw-primary)] shrink-0" />
+      <span className="m-line-draw flex-1 h-[2px] bg-[var(--rw-line)]" />
+      <span className="m-dot-end w-2.5 h-2.5 rounded-full bg-[var(--rw-primary)] shrink-0" />
     </div>
     {caption && <span className="text-[12px] text-[var(--rw-muted)] mt-1.5 text-center">{caption}</span>}
   </div>
@@ -440,7 +440,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
       {/* Inline details */}
       {expanded && (
-        <div id={detailsId} className="border-t border-[var(--rw-border)] bg-[var(--rw-bg)] rounded-b-[18px] px-4 sm:px-6 py-4 sm:py-5 space-y-3">
+        <div id={detailsId} className="animate-slide-up border-t border-[var(--rw-border)] bg-[var(--rw-bg)] rounded-b-[18px] px-4 sm:px-6 py-4 sm:py-5 space-y-3">
           {isTransfer && (
             <div className="rounded-xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] p-3.5 text-[13px] text-[var(--rw-text)] flex gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--rw-amber)]" aria-hidden="true" />

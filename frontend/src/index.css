@@ -325,3 +325,237 @@ html:not(.dark) .rw-warm {
 
 /* Big search-card fields: the whole cell highlights instead of an outline on the text box. */
 .rw .rw-cell-input:focus-visible { outline: none; }
+
+/* ================================================================== */
+/* Motion system                                                       */
+/* Only transform and opacity are animated (the GPU handles both), so  */
+/* it stays smooth on mid-range phones. Everything switches off when   */
+/* the device asks for reduced motion.                                 */
+/* ================================================================== */
+:root {
+  --m-ease: cubic-bezier(0.16, 1, 0.3, 1);        /* fast start, long soft landing */
+  --m-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --m-fast: 160ms;
+  --m-base: 280ms;
+  --m-slow: 620ms;
+  --m-stagger: 55ms;
+}
+
+@keyframes m-rise {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes m-rise-sm {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes m-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes m-pop {
+  from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes m-sheet {
+  from { transform: translate3d(0, 100%, 0); }
+  to   { transform: none; }
+}
+@keyframes m-mask {
+  from { transform: translate3d(0, 110%, 0); }
+  to   { transform: none; }
+}
+@keyframes m-settle {
+  from { transform: scale(1.08); }
+  to   { transform: scale(1); }
+}
+@keyframes m-draw {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes m-dot {
+  from { transform: scale(0); }
+  to   { transform: scale(1); }
+}
+@keyframes m-shimmer {
+  from { transform: translate3d(-100%, 0, 0); }
+  to   { transform: translate3d(100%, 0, 0); }
+}
+@keyframes m-run {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(100%, 0, 0); }
+}
+@keyframes m-shine {
+  from { transform: translate3d(-120%, 0, 0) skewX(-20deg); }
+  to   { transform: translate3d(260%, 0, 0) skewX(-20deg); }
+}
+
+/* Old class names used by dialogs, menus and toasts (they had no keyframes before). */
+.animate-slide-up { animation: m-rise-sm var(--m-base) var(--m-ease) both; }
+.animate-fade-in  { animation: m-fade var(--m-base) ease-out both; }
+
+/* Page change: a quick cross-fade (opacity only, so fixed-position children are unaffected). */
+.m-page { animation: m-fade 260ms ease-out both; }
+
+/* Items that rise in one after another: set --i on each item. */
+.m-rise {
+  animation: m-rise var(--m-slow) var(--m-ease) both;
+  animation-delay: calc(var(--i, 0) * var(--m-stagger));
+}
+
+/* Menus and dropdowns */
+.m-pop { animation: m-pop 220ms var(--m-ease) both; transform-origin: top center; }
+
+/* Dialogs: a bottom sheet on phones, a soft rise on bigger screens. */
+.m-dialog { animation: m-sheet 340ms var(--m-ease) both; }
+@media (min-width: 640px) {
+  .m-dialog { animation: m-rise var(--m-base) var(--m-ease) both; }
+}
+.m-sheet-sm { animation: m-sheet 340ms var(--m-ease) both; }
+@media (min-width: 640px) {
+  .m-sheet-sm { animation: m-pop 220ms var(--m-ease) both; transform-origin: top center; }
+}
+
+/* Homepage intro: waits until the start-up screen has gone (.m-ready on the page root). */
+.rw:not(.m-ready) .m-intro { opacity: 0; }
+.m-ready .m-intro {
+  animation: m-rise var(--m-slow) var(--m-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+/* Headline words slide up from behind a mask, one after another. */
+.m-words .m-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.m-words .m-word > span { display: inline-block; }
+.rw:not(.m-ready) .m-words .m-word > span { transform: translate3d(0, 110%, 0); }
+.m-ready .m-words .m-word > span {
+  animation: m-mask 820ms var(--m-ease) both;
+  animation-delay: calc(80ms + var(--w, 0) * 70ms);
+}
+/* Hero photo settles into place, then drifts slightly as you scroll (where supported). */
+.m-ready .m-settle { animation: m-settle 1600ms var(--m-ease) both; }
+@supports (animation-timeline: scroll()) {
+  @keyframes m-parallax {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(0, 70px, 0); }
+  }
+  .m-parallax {
+    animation: m-parallax linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 400px;
+  }
+}
+
+/* Scroll reveal: hidden only once the script has marked the page, so nothing stays invisible without it. */
+.m-js .m-reveal:not(.is-in) { opacity: 0; }
+.m-js .m-reveal.is-in {
+  animation: m-rise 760ms var(--m-ease) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* Press feedback: uses the separate `scale` property so it never fights existing transforms. */
+.m-press {
+  transition: scale var(--m-fast) var(--m-ease), color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease, filter 150ms ease;
+}
+.m-press:active:not(:disabled) { scale: 0.96; }
+
+/* The shared buttons get the same quick press and smooth colour changes. */
+.rw-btn-primary, .rw-btn-secondary, .rw-btn-ghost, .rw-nav-link, .rw-settings-btn {
+  transition: scale var(--m-fast) var(--m-ease), opacity 150ms ease, border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.rw-btn-primary:active:not(:disabled), .rw-btn-secondary:active:not(:disabled),
+.rw-btn-ghost:active:not(:disabled), .rw-settings-btn:active { scale: 0.96; }
+
+/* Gentle lift on hover, only on devices that really hover (not phones). */
+@media (hover: hover) and (pointer: fine) {
+  .m-lift { transition: translate var(--m-base) var(--m-ease), scale var(--m-fast) var(--m-ease), border-color 200ms ease, color 150ms ease; }
+  .m-lift:hover { translate: 0 -3px; }
+  .m-lift .m-arrow { transition: translate var(--m-base) var(--m-ease); }
+  .m-lift:hover .m-arrow { translate: 3px 0; }
+  .m-tab .m-tab-icon { transition: translate var(--m-base) var(--m-ease); }
+  .m-tab:hover .m-tab-icon { translate: 0 -2px; }
+}
+
+/* A light sweep across the big Search button on hover. */
+.m-shine { position: relative; overflow: hidden; isolation: isolate; }
+.m-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .m-shine:hover::after { animation: m-shine 900ms var(--m-ease-in-out); }
+}
+
+/* Loading: a light shimmer sweeps across the placeholder cards. */
+.m-shimmer { position: relative; overflow: hidden; }
+.m-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--rw-card) 70%, transparent), transparent);
+  animation: m-shimmer 1.4s var(--m-ease-in-out) infinite;
+  pointer-events: none;
+}
+
+/* Loading: a little train runs along a track. */
+.m-track { position: relative; height: 22px; overflow: hidden; }
+.m-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-top: 1.5px solid var(--rw-line);
+  border-bottom: 1.5px solid var(--rw-line);
+  background-image: repeating-linear-gradient(90deg, var(--rw-line) 0 2px, transparent 2px 10px);
+  opacity: 0.8;
+}
+.m-track-runner {
+  position: absolute;
+  inset: 0 22px 0 0;
+  animation: m-run 1.8s var(--m-ease-in-out) infinite alternate;
+}
+.m-track-train {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rw-primary);
+  color: #fff;
+}
+
+/* Result cards: the route line draws itself from the departure dot to the arrival dot. */
+.m-line-draw {
+  transform-origin: left center;
+  animation: m-draw 700ms var(--m-ease) both;
+  animation-delay: calc(180ms + var(--i, 0) * var(--m-stagger));
+}
+.m-dot-end {
+  animation: m-dot 320ms var(--m-ease) both;
+  animation-delay: calc(700ms + var(--i, 0) * var(--m-stagger));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-js .m-reveal:not(.is-in) { opacity: 1; }
+  .rw:not(.m-ready) .m-intro { opacity: 1; }
+  .rw:not(.m-ready) .m-words .m-word > span { transform: none; }
+  .m-parallax, .m-settle, .m-shimmer::after, .m-track-runner,
+  .animate-slide-up, .animate-fade-in, .m-page, .m-dialog, .m-pop, .m-sheet-sm { animation: none !important; }
+  .m-press:active:not(:disabled) { scale: 1; }
+}

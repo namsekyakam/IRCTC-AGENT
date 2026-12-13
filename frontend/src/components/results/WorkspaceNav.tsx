@@ -101,7 +101,7 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
   toolsBadge = 0,
 }) => (
   <header className={variant === 'hero' ? 'rw-nav-hero relative z-20 no-print' : 'bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print'}>
-    <div className={`${variant === 'hero' ? 'px-4 sm:px-8' : 'max-w-[1180px] mx-auto px-4 sm:px-6'} h-16 flex items-center gap-3 sm:gap-6`}>
+    <div className="max-w-[1180px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
       <button type="button" onClick={onHome} className="flex items-center gap-2.5 shrink-0" title="Go to home">
         <img src="/favicon.svg" alt="" className="w-9 h-9 rounded-xl" />
         <span className="hidden sm:flex flex-col text-left leading-tight">

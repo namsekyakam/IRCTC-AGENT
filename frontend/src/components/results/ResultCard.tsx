@@ -446,7 +446,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--rw-amber)]" aria-hidden="true" />
               <p>
                 These are two separate trains and need two separate tickets. The connection is not guaranteed: if the first train runs late, Indian
-                Railways does not hold the second train. Check the layover and live running status before you book.
+                Railways does not hold the second train. Book the second train as a connecting journey on IRCTC (linked to your first ticket), so you can
+                claim a refund if you miss it because the first train ran late.
               </p>
             </div>
           )}

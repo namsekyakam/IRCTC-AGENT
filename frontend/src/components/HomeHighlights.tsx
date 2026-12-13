@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, History } from 'lucide-react';
+import { ArrowRight, History, Link2, ShieldCheck, Ticket, TrainFront } from 'lucide-react';
 import type { StationItem } from '../types';
 import { formatLongDate } from './results/resultUtils';
 
@@ -59,6 +59,50 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
 
   return (
     <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-10">
+      {/* Most important tip, so it sits first under the search box */}
+      <section
+        aria-labelledby="home-connecting"
+        className="rounded-[20px] border-2 border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] p-5 sm:p-6"
+      >
+        <div className="flex items-start gap-3">
+          <span className="shrink-0 w-11 h-11 rounded-xl bg-[var(--rw-amber)] text-white flex items-center justify-center" aria-hidden="true">
+            <Link2 className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--rw-amber)]">Important</p>
+            <h2 id="home-connecting" className="text-[18px] sm:text-[20px] font-bold text-[var(--rw-text)] leading-snug">
+              Taking two trains? Always book them as a connecting journey on IRCTC
+            </h2>
+            <p className="mt-1 text-[14px] text-[var(--rw-text)]">
+              No direct seat? Two trains with one change often has seats. When you book the second train, use IRCTC's connecting journey option so
+              your two tickets are linked.
+            </p>
+          </div>
+        </div>
+        <ol className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[
+            { icon: TrainFront, title: '1. Book the first train', text: 'Book your first train on IRCTC as usual.' },
+            { icon: Ticket, title: '2. Add the second train', text: 'Book the next train from the change station and link it to your first ticket (PNR).' },
+            {
+              icon: ShieldCheck,
+              title: '3. You are protected',
+              text: 'If the first train runs late and you miss the second, linked tickets let you claim a refund for the missed train.',
+            },
+          ].map(({ icon: Icon, title, text }) => (
+            <li key={title} className="flex gap-3 rounded-2xl bg-[var(--rw-card)] border border-[var(--rw-amber-border)] p-3.5">
+              <Icon className="w-5 h-5 shrink-0 mt-0.5 text-[var(--rw-amber)]" aria-hidden="true" />
+              <span>
+                <span className="block text-[14px] font-semibold text-[var(--rw-text)]">{title}</span>
+                <span className="block text-[13px] text-[var(--rw-muted)] mt-0.5">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-[12px] text-[var(--rw-muted)]">
+          Tip: search here first. Results marked <strong>1 change</strong> show the two trains to book. Check IRCTC for the latest refund rules.
+        </p>
+      </section>
+
       {recent.length > 0 && (
         <section aria-labelledby="home-recent">
           <h2 id="home-recent" className="flex items-center gap-2 text-[18px] font-semibold mb-3">

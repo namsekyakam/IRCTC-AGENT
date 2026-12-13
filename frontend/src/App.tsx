@@ -213,7 +213,7 @@ const MainApp: React.FC = () => {
           showToast(msg, 'success');
           if ('Notification' in window && Notification.permission === 'granted') {
             try {
-              new Notification('IRCTC Agent: seats are open', { body: msg, icon: '/favicon.svg' });
+              new Notification('IRCTC Agent: seats are open', { body: msg, icon: '/icon-192.png' });
             } catch {
               // Some phones only allow notifications from a service worker.
             }
@@ -875,14 +875,15 @@ const MainApp: React.FC = () => {
           </Modal>
         )}
 
-        {/* Footer (home and seat-hop pages; the results page has its own note) */}
-        {(showHome || activeMode === 'VACANCY') && (
+        {/* Footer on every page except the full-screen AI agent */}
+        {activeMode !== 'AGENT' && (
           <footer className="border-t border-[var(--rw-border)] mt-10 no-print">
             <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
               <div className="flex items-center gap-2.5">
-                <img src="/favicon.svg" alt="" className="w-6 h-6" />
+                <img src="/logo-full.png" alt="IRCTC Agent" className="h-9 w-auto dark:hidden" />
+                <img src="/logo-full-light.png" alt="IRCTC Agent" className="h-9 w-auto hidden dark:block" />
                 <span>
-                  <span className="font-semibold text-[var(--rw-text)]">IRCTC Agent</span> · an independent project, not affiliated with
+                  An independent project, not affiliated with
                   Indian Railways or IRCTC.
                 </span>
               </div>
@@ -894,6 +895,32 @@ const MainApp: React.FC = () => {
               >
                 Book on official IRCTC <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
+            </div>
+            <div className="border-t border-[var(--rw-border)]">
+              <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
+                <span>
+                  Designed by <span className="font-semibold text-[var(--rw-text)]">Aditya Meghwal</span>
+                  {' · '}
+                  <a
+                    href="https://www.instagram.com/adityameghwall/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--rw-primary)] hover:underline"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="5" />
+                      <circle cx="12" cy="12" r="4" />
+                      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                    </svg>
+                    @adityameghwall
+                    <span className="sr-only"> on Instagram (opens in a new tab)</span>
+                  </a>
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] text-[12px] font-bold">Version 6</span>
+                  <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-[var(--rw-amber-soft)] text-[var(--rw-amber)] text-[12px] font-semibold">Still under development</span>
+                </span>
+              </div>
             </div>
           </footer>
         )}

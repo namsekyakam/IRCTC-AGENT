@@ -405,4 +405,14 @@ export interface TrainBusResponse {
   bus_stops_near_origin?: number;
   bus_stops_near_destination?: number;
   source?: { name: string | null; url: string | null; updated: string | null };
+  /** What the search checked: live train searches, trains seen and how many had confirmed seats. */
+  checked?: TrainBusChecked;
+}
+
+export interface TrainBusChecked {
+  train_searches: number;
+  searches_answered: number;
+  trains_seen: number;
+  trains_confirmed: number;
+  towns: number;
 }

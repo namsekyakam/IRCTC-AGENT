@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 try:
     from app.bus import BusDeparture, BusTimetable, get_bus_timetable, redbus_link, STOP_STATION_KM
     from app.client import AsyncTrainClient
-    from app.corridor import select_corridor_hubs
+    from app.corridor import select_corridor_hubs, select_rail_hubs
     from app.engine import generate_irctc_link, parse_duration_to_minutes
     from app.rail_metadata import classify_train
     from app.stations import STATIONS_BY_CODE, get_cluster_station_codes, haversine_distance
@@ -40,7 +40,7 @@ try:
 except ImportError:
     from backend.app.bus import BusDeparture, BusTimetable, get_bus_timetable, redbus_link, STOP_STATION_KM
     from backend.app.client import AsyncTrainClient
-    from backend.app.corridor import select_corridor_hubs
+    from backend.app.corridor import select_corridor_hubs, select_rail_hubs
     from backend.app.engine import generate_irctc_link, parse_duration_to_minutes
     from backend.app.rail_metadata import classify_train
     from backend.app.stations import STATIONS_BY_CODE, get_cluster_station_codes, haversine_distance
@@ -159,8 +159,12 @@ class TrainBusPlanner:
         candidates: Dict[str, float] = {}  # station code -> score (lower is better)
 
         # Big rail junctions on the way (where a train-to-train change works).
-        for i, h in enumerate(select_corridor_hubs(origin, dest, max_hubs=8 if trains_only else 6)):
-            candidates[h.station_code] = h.detour_ratio + 0.02 * i
+        # Big rail junctions on the way (where a train-to-train change works). Train-only
+        # journeys use the busiest junctions spread along the route: a small junction on the
+        # straight line rarely has a confirmed seat onward.
+        hubs = select_rail_hubs(origin, dest, max_hubs=MAX_TOWNS) if trains_only else select_corridor_hubs(origin, dest, max_hubs=6)
+        for i, h in enumerate(hubs):
+            candidates[h.station_code] = (0.01 * i) if trains_only else h.detour_ratio + 0.02 * i
 
         # Railway towns the bus network links to the start or the destination.
         if bus and places[0].stops:
@@ -210,7 +214,7 @@ class TrainBusPlanner:
 
     # ---------- links ----------
 
-    async def _train_links(self, places: List[Place], day: datetime.date, quota: str, mode: str) -> Dict[Tuple[str, str], List[Leg]]:
+    async def _train_links(self, places: List[Place], day: datetime.date, quota: str, mode: str) -> Tuple[Dict[Tuple[str, str], List[Leg]], Dict[str, int]]:
         """Fetch live trains for every forward pair of places, in parallel."""
         queries = []
         d1 = day.strftime("%d-%m-%Y")
@@ -232,9 +236,11 @@ class TrainBusPlanner:
         results = await asyncio.gather(*(self.client.fetch_trains(q[2], q[3], q[4], quota) for q in queries), return_exceptions=True)
         links: Dict[Tuple[str, str], List[Leg]] = {}
         seen = set()
+        stats = {"train_searches": len(queries), "searches_answered": 0, "trains_seen": 0, "trains_confirmed": 0}
         for q, res in zip(queries, results):
             if isinstance(res, Exception) or not res:
                 continue
+            stats["searches_answered"] += 1
             for t in res:
                 try:
                     dep = datetime.datetime.strptime(f"{t['doj']} {t['departure_time']}", "%d-%m-%Y %H:%M")
@@ -244,6 +250,9 @@ class TrainBusPlanner:
                 if key in seen:
                     continue
                 seen.add(key)
+                stats["trains_seen"] += 1
+                if _confirmed(t):
+                    stats["trains_confirmed"] += 1
                 if mode in ("emergency", "trains") and not _confirmed(t):
                     continue
                 arr = dep + datetime.timedelta(minutes=parse_duration_to_minutes(t.get("duration", "")))
@@ -251,7 +260,7 @@ class TrainBusPlanner:
         for lst in links.values():
             lst.sort(key=lambda l: l.dep)
         logger.info("Train + bus: %d train searches, %d linked pairs", len(queries), len(links))
-        return links
+        return links, stats
 
     def _bus_options(self, bus: BusTimetable, a: Place, b: Place, lo: datetime.datetime, hi: datetime.datetime) -> List[Leg]:
         if not a.stops or not b.stops:
@@ -294,7 +303,7 @@ class TrainBusPlanner:
         places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
         by_key = {p.key: p for p in places}
         order = sorted(places, key=lambda p: p.progress)
-        trains = await self._train_links(places, day, quota, mode)
+        trains, stats = await self._train_links(places, day, quota, mode)
 
         start_lo = datetime.datetime.combine(day, datetime.time())
         start_hi = start_lo + datetime.timedelta(hours=23, minutes=59)
@@ -397,6 +406,8 @@ class TrainBusPlanner:
                 for p in order if p.key not in ("O", "D")
             ],
             "bus_data_available": bus is not None,
+            # What was checked, so the page can say why nothing was found.
+            "checked": dict(stats, towns=len(order) - 2),
             "bus_stops_near_origin": len(o.stops),
             "bus_stops_near_destination": len(by_key["D"].stops),
             "source": {

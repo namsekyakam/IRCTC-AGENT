@@ -117,6 +117,41 @@ STATIONS_BY_CODE: Dict[str, Station] = {}
 _CODE_PREFIX_INDEX: Dict[str, List[Station]] = {}
 
 
+# Stations whose coordinates are missing from stations_full.json, filled from the open
+# datameet/railways station list (github.com/datameet/railways). Without them, distance
+# checks put these big stations at 0,0 and every route through them is thrown away.
+_MISSING_COORDS = {
+    'LKO': (26.83067, 80.92529), 'GKP': (26.75931, 83.3815), 'AGC': (27.15799, 77.99015),
+    'TPJ': (10.79407, 78.68536), 'ERS': (9.96954, 76.29067), 'TVC': (8.48668, 76.95121),
+    'DTV': (21.89688, 84.0911), 'SFX': (17.46167, 78.53311), 'SKT': (22.01179, 82.95653),
+    'PTKC': (32.2593, 75.63604), 'SGUD': (26.72357, 88.41403), 'ACG': (20.97622, 75.93425),
+    'KOX': (23.84268, 87.46505), 'MDUN': (16.52535, 80.64761), 'PRTP': (28.92511, 77.6487),
+    'WLGN': (21.02073, 77.71074), 'EN': (23.29404, 72.48498), 'CP': (22.56679, 88.3752),
+    'KDRL': (16.78474, 79.60029), 'SUC': (23.60409, 73.20999), 'VOC': (13.1403, 80.28746),
+    'CGKR': (12.48517, 76.73018), 'BC': (28.35566, 79.40372), 'MTC': (28.97761, 77.67511),
+}
+
+
+def _fill_missing_coordinates():
+    """Give stations without coordinates a known position, or their city's or cluster's."""
+    by_cluster, by_city = {}, {}
+    for s in STATIONS_DATA:
+        if s.lat and s.lon:
+            if s.cluster_id:
+                by_cluster.setdefault(s.cluster_id, []).append(s)
+            by_city.setdefault(s.city.strip().lower(), []).append(s)
+    for s in STATIONS_DATA:
+        if s.lat and s.lon:
+            continue
+        if s.code in _MISSING_COORDS:
+            s.lat, s.lon = _MISSING_COORDS[s.code]
+            continue
+        near = (by_cluster.get(s.cluster_id) if s.cluster_id else None) or by_city.get(s.city.strip().lower())
+        if near:
+            s.lat = sum(x.lat for x in near) / len(near)
+            s.lon = sum(x.lon for x in near) / len(near)
+
+
 def _load_stations_data():
     global STATIONS_DATA, STATIONS_BY_CODE, _CODE_PREFIX_INDEX
     if STATIONS_DATA:
@@ -148,6 +183,8 @@ def _load_stations_data():
                 STATIONS_BY_CODE[code] = stn
         except Exception as e:
             print(f"Error loading full stations: {e}")
+
+    _fill_missing_coordinates()
 
     # Build prefix index for fast typing lookup
     for s in STATIONS_DATA:

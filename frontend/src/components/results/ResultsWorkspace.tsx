@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront, Route } from 'lucide-react';
 import { haptic } from '../../utils/haptics';
-import type { MultiDateItem, RouteItinerary, StationItem, TrainBusJourney } from '../../types';
+import type { MultiDateItem, RouteItinerary, StationItem, TrainBusChecked, TrainBusJourney } from '../../types';
 import { getMultiDateAvailability, getTrainBus, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
@@ -252,7 +252,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const [stationNames, setStationNames] = useState<Record<string, string>>({});
   // Journeys with 2 to 4 changes, every train confirmed. Fetched only when the person asks
   // for 3 or more trains, because it runs many more live seat searches.
-  const [more, setMore] = useState<{ key: string; loading: boolean; journeys: TrainBusJourney[]; error?: string } | null>(null);
+  const [more, setMore] = useState<{ key: string; loading: boolean; journeys: TrainBusJourney[]; checked?: TrainBusChecked; error?: string } | null>(null);
 
   // Older API responses don't carry station names. Look up any missing ones by code.
   useEffect(() => {
@@ -334,7 +334,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     const key = moreKey;
     setMore({ key, loading: true, journeys: [] });
     getTrainBus(fromStation!.code, toStation!.code, journeyDate, 'trains', 5, quota)
-      .then((r) => setMore((m) => (m && m.key === key ? { key, loading: false, journeys: r.journeys || [] } : m)))
+      .then((r) => setMore((m) => (m && m.key === key ? { key, loading: false, journeys: r.journeys || [], checked: r.checked } : m)))
       .catch((e: unknown) =>
         setMore((m) => (m && m.key === key ? { key, loading: false, journeys: [], error: e instanceof Error ? e.message : 'Search failed' } : m))
       );
@@ -363,6 +363,13 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     });
   }, [more, moreKey, routes, filters]);
   const moreLoading = filters.maxLegs >= 3 && (!more || more.key !== moreKey || more.loading);
+
+  // Filters apply straight away. Asking for 3 or more trains opens their tab, where the
+  // longer search shows its progress and then its results.
+  const applyFilters = (f: ResultFilters) => {
+    if (f.maxLegs >= 3 && filters.maxLegs < 3) setView('MORE');
+    setFilters(f);
+  };
 
   // Leaving "3 or more trains" while on its tab: go back to the best options.
   useEffect(() => {
@@ -629,7 +636,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       <div className="mt-5 mb-3">
         <QuickFilters
           value={filters}
-          onChange={setFilters}
+          onChange={applyFilters}
           onMore={() => setFiltersOpen(true)}
           onReset={() => {
             setFilters({ ...DEFAULT_FILTERS, travelClass: searchClass });
@@ -673,6 +680,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           noConfirmed={counts.CONFIRMED === 0}
           loading={moreLoading}
           count={moreJourneys.length}
+          checked={more?.checked}
           onTry={() => {
             setFilters((f) => ({ ...f, maxLegs: 5 }));
             setView('MORE');
@@ -685,6 +693,8 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           <MoreChangesList
             loading={moreLoading}
             error={more?.error}
+            checked={more?.checked}
+            maxLegs={filters.maxLegs}
             journeys={moreJourneys}
             expandedId={expandedId}
             onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
@@ -784,7 +794,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         </span>
       </footer>
 
-      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
+      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={applyFilters} onClose={() => setFiltersOpen(false)} />
 
       {compareItems.length >= 2 && (
         <CompareTray items={compareItems} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClear={() => setCompareIds([])} />
@@ -801,9 +811,10 @@ const MoreChangesHint: React.FC<{
   noConfirmed: boolean;
   loading: boolean;
   count: number;
+  checked?: TrainBusChecked;
   onTry: () => void;
   onView: () => void;
-}> = ({ maxLegs, noConfirmed, loading, count, onTry, onView }) => {
+}> = ({ maxLegs, noConfirmed, loading, count, checked, onTry, onView }) => {
   if (maxLegs < 3) {
     if (!noConfirmed) return null;
     return (
@@ -818,7 +829,16 @@ const MoreChangesHint: React.FC<{
       </div>
     );
   }
-  if (!loading && count === 0) return null;
+  if (!loading && count === 0) {
+    return (
+      <div className="mb-4 rounded-2xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] px-4 py-3 flex items-start gap-3" role="status">
+        <Route className="w-5 h-5 shrink-0 mt-0.5 text-[var(--rw-amber)]" aria-hidden="true" />
+        <p className="flex-1 text-[14px] text-[var(--rw-text)]">
+          <b>No extra confirmed journeys.</b> {checkedText(checked)}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="mb-4 rounded-2xl border border-[var(--rw-green-border)] bg-[var(--rw-green-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
       <Route className="w-5 h-5 shrink-0 text-[var(--rw-green)]" aria-hidden="true" />
@@ -847,18 +867,20 @@ const MoreChangesHint: React.FC<{
 const MoreChangesList: React.FC<{
   loading: boolean;
   error?: string;
+  checked?: TrainBusChecked;
+  maxLegs: number;
   journeys: TrainBusJourney[];
   expandedId: string | null;
   onToggle: (id: string) => void;
   onRetry: () => void;
   handlers: Omit<ResultCardHandlers, 'onOpenExportShare'>;
-}> = ({ loading, error, journeys, expandedId, onToggle, onRetry, handlers }) => {
+}> = ({ loading, error, checked, maxLegs, journeys, expandedId, onToggle, onRetry, handlers }) => {
   const [visible, setVisible] = useState(10);
   if (loading) {
     return (
       <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 sm:px-5 py-3.5 space-y-2.5">
         <p className="text-[13px] font-medium text-[var(--rw-text)]" role="status">
-          Checking live seats on trains through towns along the way. This can take up to a minute.
+          Finding journeys with up to {maxLegs} trains: checking live seats on trains through big junctions along the way. This can take up to a minute.
         </p>
         <div className="m-track" aria-hidden="true">
           <div className="m-track-runner">
@@ -885,10 +907,11 @@ const MoreChangesList: React.FC<{
   if (journeys.length === 0) {
     return (
       <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
-        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No more confirmed journeys found</h2>
-        <p className="mt-1 text-[14px] text-[var(--rw-muted)]">
-          We couldn't find a chain of trains where every train has a confirmed seat. Try another date above, or Train + Bus.
-        </p>
+        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No extra confirmed journeys found</h2>
+        <p className="mt-1 text-[14px] text-[var(--rw-muted)] max-w-[640px] mx-auto">{checkedText(checked)}</p>
+        <button type="button" onClick={onRetry} className="mt-4 rw-btn-secondary h-10 px-5 rounded-xl text-[14px] font-semibold">
+          Search again
+        </button>
       </div>
     );
   }
@@ -921,3 +944,13 @@ const MoreChangesList: React.FC<{
     </>
   );
 };
+
+/** Plain words for what the longer search checked, so an empty result is never silent. */
+function checkedText(c?: TrainBusChecked): string {
+  if (!c) return 'Try another date above, or Train + Bus.';
+  if (c.train_searches > 0 && c.searches_answered < c.train_searches / 2) {
+    return `The railway data source answered only ${c.searches_answered} of ${c.train_searches} searches, so this result is incomplete. Please search again in a minute.`;
+  }
+  if (c.trains_seen === 0) return 'We found no trains between the junctions on this route. Try another date above, or Train + Bus.';
+  return `We checked ${c.trains_seen} trains through ${c.towns} big junctions on the way, and ${c.trains_confirmed} had a confirmed seat, but they don't link up into a journey where every train is confirmed. Try another date above, or Train + Bus.`;
+}

@@ -1,10 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { ArrowRightLeft, ChevronDown, ShieldCheck, Train, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { StationInput } from './StationInput';
 import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
-import { localIsoDate } from '../utils/time';
+import { CalendarPopover } from './ui/CalendarPopover';
 import { parseIso } from './results/resultUtils';
 
 const CLASS_OPTIONS: [string, string][] = [
@@ -85,7 +85,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   nav,
   tabs = [],
 }) => {
-  const dateRef = useRef<HTMLInputElement>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const d = parseIso(journeyDate);
   const dateValue = d ? `${d.getDate()} ${MONTHS[d.getMonth()]}'${String(d.getFullYear()).slice(2)}` : 'Pick a date';
   const dateSub = d ? DAYS[d.getDay()] : '';
@@ -167,22 +167,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </div>
               <div className="grid grid-cols-2 lg:contents divide-x divide-[var(--rw-border)]">
                 <Cell label="Travel date" value={dateValue} sub={dateSub} className="cursor-pointer">
-                  <input
-                    ref={dateRef}
-                    type="date"
-                    aria-label="Travel date"
-                    value={journeyDate}
-                    min={localIsoDate()}
-                    onChange={(e) => e.target.value && setJourneyDate(e.target.value)}
-                    onClick={() => {
-                      try {
-                        dateRef.current?.showPicker?.();
-                      } catch {
-                        // Older browsers open the picker on their own.
-                      }
-                    }}
-                    className={overlayInput}
+                  <button
+                    type="button"
+                    aria-label={`Travel date, ${dateValue} ${dateSub}. Change date`}
+                    aria-expanded={calendarOpen}
+                    aria-haspopup="dialog"
+                    onClick={() => setCalendarOpen((o) => !o)}
+                    className="absolute inset-0 w-full h-full cursor-pointer"
                   />
+                  {calendarOpen && <CalendarPopover value={journeyDate} onSelect={setJourneyDate} onClose={() => setCalendarOpen(false)} />}
                 </Cell>
                 <Cell label="Class" value={travelClass === 'ALL' ? 'All' : travelClass} sub={classLabel} className="lg:border-r border-[var(--rw-border)]">
                   <select aria-label="Class" value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={overlayInput}>

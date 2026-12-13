@@ -174,3 +174,36 @@ export function withLegDates(it: RouteItinerary, journeyIso: string): RouteItine
 
 /** Seats shown as Available on the itinerary (what the old "Confirmed" tab used). */
 export const hasConfirmedSeats = (it: RouteItinerary): boolean => it.booking_confidence === 'CONFIRMED';
+
+/** "JAIPUR - All Stations" → "Jaipur", "HAZRAT NIZAMUDDIN" → "Hazrat Nizamuddin". */
+export function prettyStation(name?: string | null): string {
+  if (!name) return '';
+  return name
+    .replace(/\s*-\s*all stations$/i, '')
+    .toLowerCase()
+    .replace(/(^|[\s(/.-])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
+}
+
+/** Compact availability text for a class tile: "AVAILABLE-0054" → "AVL 54", "RLWL15/WL4" → "WL 4". */
+export function shortSeatStatus(raw?: string | null): string {
+  const s = (raw || '').toUpperCase().trim();
+  if (!s) return 'N/A';
+  const avl = s.match(/^(CURR_AVBL|AVAILABLE|AVL)[-\s]?0*(\d+)/);
+  if (avl) return `AVL ${avl[2] || ''}`.trim();
+  if (/^AVAILABLE$/.test(s)) return 'AVL';
+  // For "RLWL15/WL4" or "RAC 6/AVAILABLE" the part after the slash is the current status.
+  const cur = s.includes('/') ? s.split('/').pop()!.trim() : s;
+  if (cur === 'AVAILABLE') return s.split('/')[0].replace(/([A-Z])(\d)/g, '$1 $2');
+  return cur
+    .replace(/^(GN|PQ|RL|CK|TQ|RS|DQ)?WL\s*-?0*(\d+)/, 'WL $2')
+    .replace(/^RAC\s*-?0*(\d+)/, 'RAC $1')
+    .replace(/REGRET.*/, 'Regret')
+    .replace(/NOT AVAILABLE/, 'N/A');
+}
+
+/** "Mon, 14 Dec" */
+export function shortDate(iso?: string | null): string | null {
+  const d = iso ? parseIso(iso) : null;
+  if (!d) return null;
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}

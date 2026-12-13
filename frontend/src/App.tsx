@@ -28,6 +28,7 @@ import { WatchdogModal } from './components/WatchdogModal';
 import { ExportShareModal } from './components/ExportShareModal';
 import { SeatAlertsModal } from './components/SeatAlertsModal';
 import { HomeHighlights } from './components/HomeHighlights';
+import { DateField } from './components/ui/DateField';
 import { Modal } from './components/ui/Modal';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
@@ -585,16 +586,7 @@ const MainApp: React.FC = () => {
         </div>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <label className="col-span-2 md:col-span-1 block">
-          <span className="block text-[12px] font-medium text-[var(--rw-muted)] mb-1.5">Journey date</span>
-          <input
-            type="date"
-            value={journeyDate}
-            min={localIsoDate()}
-            onChange={(e) => setJourneyDate(e.target.value)}
-            className="w-full h-11 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[15px] text-[var(--rw-text)]"
-          />
-        </label>
+        <DateField label="Journey date" value={journeyDate} onChange={setJourneyDate} inline className="col-span-2 md:col-span-1" openClassName="md:col-span-4" />
         <label className="block">
           <span className="block text-[12px] font-medium text-[var(--rw-muted)] mb-1.5">Quota</span>
           <select

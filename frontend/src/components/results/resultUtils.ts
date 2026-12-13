@@ -207,3 +207,18 @@ export function shortDate(iso?: string | null): string | null {
   if (!d) return null;
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
+
+/**
+ * ConfirmTkt's waitlist estimate ("78% Chance", "Low Chance") as short tile text.
+ * This is their prediction from past bookings, passed through as-is; we never make one up.
+ */
+export function shortChance(pred?: string | null): string | null {
+  if (!pred) return null;
+  const pct = pred.match(/(\d{1,3})\s*%/);
+  if (pct) return `${pct[1]}% chance`;
+  if (/low/i.test(pred)) return 'Low chance';
+  if (/high/i.test(pred)) return 'High chance';
+  return null;
+}
+
+export const CHANCE_NOTE = "Waitlist chance is ConfirmTkt's estimate from past bookings, not a guarantee.";

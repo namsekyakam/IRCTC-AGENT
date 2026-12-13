@@ -33,7 +33,7 @@ export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onM
   const set = <K extends keyof ResultFilters>(k: K, v: ResultFilters[K]) => onChange({ ...value, [k]: v });
 
   return (
-    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-3 py-2.5" role="group" aria-label="Quick filters">
+    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap lg:overflow-visible rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-3 py-2.5" role="group" aria-label="Quick filters">
       <button type="button" onClick={onMore} aria-haspopup="dialog" className={chip(false) + ' font-semibold'}>
         <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
         All filters
@@ -54,6 +54,23 @@ export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onM
           <button key={id} type="button" title={title} aria-pressed={on} onClick={() => set('departure', on ? 'ALL' : id)} className={chip(on)}>
             <Icon className="w-4 h-4" aria-hidden="true" />
             {label}
+          </button>
+        );
+      })}
+      <Divider />
+      <span className="shrink-0 text-[13px] font-semibold text-[var(--rw-muted)]">Max trains</span>
+      {[1, 2, 3, 4, 5].map((n) => {
+        const on = value.maxLegs === n;
+        return (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={on}
+            title={n === 1 ? 'Direct trains only' : n === 2 ? 'Direct trains and one change' : `Up to ${n} trains, confirmed seats only`}
+            onClick={() => set('maxLegs', n)}
+            className={chip(on)}
+          >
+            {n}
           </button>
         );
       })}

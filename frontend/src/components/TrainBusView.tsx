@@ -17,7 +17,7 @@ import type { ResultCardHandlers } from './results/ResultCard';
 type Handlers = Pick<ResultCardHandlers, 'onOpenSchedule' | 'onOpenCoachLayout' | 'onOpenFareBreakdown' | 'onOpenWatchdog'>;
 
 interface Props extends Handlers {
-  mode: TrainBusMode;
+  mode: Exclude<TrainBusMode, 'trains'>;
   initialFrom?: StationItem | null;
   initialTo?: StationItem | null;
   initialDate?: string;
@@ -33,7 +33,7 @@ function quickDate(offset: number) {
   };
 }
 
-const COPY: Record<TrainBusMode, { eyebrow: string; title: string; text: string; button: string; points: [React.ElementType, string, string][] }> = {
+const COPY: Record<Exclude<TrainBusMode, 'trains'>, { eyebrow: string; title: string; text: string; button: string; points: [React.ElementType, string, string][] }> = {
   mixed: {
     eyebrow: 'Train + Bus',
     title: "Go where trains alone can't take you",

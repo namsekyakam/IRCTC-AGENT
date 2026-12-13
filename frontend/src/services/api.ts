@@ -238,7 +238,7 @@ export async function getTrainBus(
   from: string,
   to: string,
   date: string,
-  mode: 'mixed' | 'emergency' = 'mixed',
+  mode: 'mixed' | 'emergency' | 'trains' = 'mixed',
   maxLegs = 5,
   quota: string = 'GN'
 ): Promise<TrainBusResponse> {

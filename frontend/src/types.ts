@@ -36,6 +36,8 @@ export interface TrainLeg {
   alt_from: string[];
   alt_to: string[];
   seats: Record<string, string>;
+  /** ConfirmTkt's estimate for waitlisted classes, e.g. { "3A": "78% Chance" }. */
+  chances?: Record<string, string>;
   fares: Record<string, number>;
 }
 
@@ -316,6 +318,7 @@ export interface TrainBusTrainLeg {
   arr: string;
   duration: string;
   seats: Record<string, string>;
+  chances?: Record<string, string>;
   fares: Record<string, number>;
   best_fare: number;
   best_class: string | null;
@@ -387,7 +390,7 @@ export interface TrainBusJourney {
   rank: number;
 }
 
-export type TrainBusMode = 'mixed' | 'emergency';
+export type TrainBusMode = 'mixed' | 'emergency' | 'trains';
 
 export interface TrainBusResponse {
   status: string;

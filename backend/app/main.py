@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 
 try:
     from app.engine import PublicSearchEngine
+    from app.train_bus import TrainBusPlanner
     from app.stations import STATIONS_DATA, search_stations
     from app.cache import search_cache, schedule_cache, multidate_cache
     from app.watchdog import watchdog_manager, calculate_charting_status
@@ -41,6 +42,7 @@ try:
     from app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
 except ImportError:
     from backend.app.engine import PublicSearchEngine
+    from backend.app.train_bus import TrainBusPlanner
     from backend.app.stations import STATIONS_DATA, search_stations
     from backend.app.cache import search_cache, schedule_cache, multidate_cache
     from backend.app.watchdog import watchdog_manager, calculate_charting_status
@@ -121,6 +123,7 @@ async def universal_preflight_handler(full_path: str):
     )
 
 engine = PublicSearchEngine()
+train_bus_planner = TrainBusPlanner(engine.client)
 
 
 @app.get("/api/health")
@@ -588,6 +591,46 @@ async def vacancy_finder(
         return result
     except Exception as e:
         logger.exception("Vacancy finder error")
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
+@app.get("/api/train-bus")
+async def train_bus_search(
+    from_stn: str = Query(..., alias="from", description="Origin station code"),
+    to_stn: str = Query(..., alias="to", description="Destination station code"),
+    date: str = Query(..., description="Journey date"),
+    quota: str = Query("GN", description="Quota code for the train legs"),
+):
+    """
+    Mixed journeys: a train then a government bus, a bus then a train, or a bus all the way.
+    Train legs carry live seats and fares; bus legs come from published state transport timetables.
+    """
+    src = from_stn.upper().strip()
+    dst = to_stn.upper().strip()
+    if src == dst:
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination cannot be the same."})
+    norm_date = normalize_date_ddmmyyyy(date)
+    date_err = journey_date_error(norm_date)
+    if date_err:
+        return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
+    cache_key = f"trainbus:{src}:{dst}:{norm_date}:{quota.upper()}"
+    cached = await search_cache.get(cache_key)
+    if cached:
+        return cached
+    try:
+        result = await train_bus_planner.search(src, dst, norm_date, quota.upper())
+        payload = {
+            "status": "success",
+            "origin": src,
+            "destination": dst,
+            "date": norm_date,
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            **result,
+        }
+        await search_cache.set(cache_key, payload, ttl=300)
+        return payload
+    except Exception as e:
+        logger.exception("Train + bus search error")
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 

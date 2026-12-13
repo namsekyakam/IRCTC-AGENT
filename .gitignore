@@ -11,4 +11,4 @@ catalyst-debug.log
 backend/lib/
 .env
 *.env
-backend/.env
+backend/.envbackend/scripts/.bus_cache/

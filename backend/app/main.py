@@ -40,6 +40,7 @@ try:
     from app.watchdog import watchdog_manager, calculate_charting_status
     from app.rail_metadata import ALL_QUOTAS, TRAIN_CATEGORIES, calculate_fare_breakdown
     from app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
+    from app.seo import router as seo_router, route_store
 except ImportError:
     from backend.app.engine import PublicSearchEngine
     from backend.app.train_bus import TrainBusPlanner
@@ -48,6 +49,7 @@ except ImportError:
     from backend.app.watchdog import watchdog_manager, calculate_charting_status
     from backend.app.rail_metadata import ALL_QUOTAS, TRAIN_CATEGORIES, calculate_fare_breakdown
     from backend.app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
+    from backend.app.seo import router as seo_router, route_store
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("IrctcAgent.API")
@@ -124,6 +126,11 @@ async def universal_preflight_handler(full_path: str):
 
 engine = PublicSearchEngine()
 train_bus_planner = TrainBusPlanner(engine.client)
+
+# Pages for search engines (route pages, guides, sitemap). They share the search engine's
+# client and its cache, and fetch at most once a day per route (see app/seo/store.py).
+route_store.set_client(engine.client)
+app.include_router(seo_router)
 
 
 @app.get("/api/health")
@@ -233,6 +240,9 @@ async def search_routes(
             "routes": serialized
         }
         await search_cache.set(cache_key, res_payload, ttl=300)
+        # A real visitor's search also refreshes that route's page, at no extra cost upstream.
+        if quota.upper() == "GN" and not preferred_class:
+            route_store.record_search(src, dst, res_payload)
         return res_payload
     except Exception as e:
         logger.exception("Search error")

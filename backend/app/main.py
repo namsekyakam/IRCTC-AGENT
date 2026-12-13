@@ -600,9 +600,11 @@ async def train_bus_search(
     to_stn: str = Query(..., alias="to", description="Destination station code"),
     date: str = Query(..., description="Journey date"),
     quota: str = Query("GN", description="Quota code for the train legs"),
+    mode: str = Query("mixed", description="'mixed' (at least one train and one bus) or 'emergency' (any mix, confirmed train seats only)"),
+    max_legs: int = Query(5, ge=2, le=5, description="Most legs in one journey (2 to 5)"),
 ):
     """
-    Mixed journeys: a train then a government bus, a bus then a train, or a bus all the way.
+    Mixed journeys of 2 to 5 legs, trains and government buses in any order.
     Train legs carry live seats and fares; bus legs come from published state transport timetables.
     """
     src = from_stn.upper().strip()
@@ -613,12 +615,13 @@ async def train_bus_search(
     date_err = journey_date_error(norm_date)
     if date_err:
         return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
-    cache_key = f"trainbus:{src}:{dst}:{norm_date}:{quota.upper()}"
+    mode = "emergency" if mode.lower() == "emergency" else "mixed"
+    cache_key = f"trainbus:{mode}:{max_legs}:{src}:{dst}:{norm_date}:{quota.upper()}"
     cached = await search_cache.get(cache_key)
     if cached:
         return cached
     try:
-        result = await train_bus_planner.search(src, dst, norm_date, quota.upper())
+        result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs)
         payload = {
             "status": "success",
             "origin": src,
@@ -627,7 +630,8 @@ async def train_bus_search(
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             **result,
         }
-        await search_cache.set(cache_key, payload, ttl=300)
+        # Emergency results go stale fast (seats sell out), so keep them for one minute.
+        await search_cache.set(cache_key, payload, ttl=60 if mode == "emergency" else 300)
         return payload
     except Exception as e:
         logger.exception("Train + bus search error")

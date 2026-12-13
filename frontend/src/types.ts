@@ -307,20 +307,28 @@ export interface TrainBusTrainLeg {
   mode: 'train';
   train_no: string;
   train_name: string;
-  category?: { category?: string; label?: string };
+  category?: TrainCategoryInfo;
   from: string;
   to: string;
   from_name: string;
   to_name: string;
-  dep: string; // YYYY-MM-DDTHH:MM
+  dep: string; // YYYY-MM-DDTHH:MM (IST)
   arr: string;
   duration: string;
   seats: Record<string, string>;
   fares: Record<string, number>;
   best_fare: number;
   best_class: string | null;
+  confirmed_classes: string[];
   booking_link: string;
   seat_kind: 'CONFIRMED' | 'RAC' | 'WAITLIST' | 'UNKNOWN';
+}
+
+export interface TrainBusBackupBus {
+  dep: string;
+  arr: string;
+  operator: string;
+  from_stop: string;
 }
 
 export interface TrainBusBusLeg {
@@ -334,47 +342,64 @@ export interface TrainBusBusLeg {
   estimated_times: boolean;
   from_stop: string;
   to_stop: string;
+  from_city: string;
+  to_city: string;
   dep: string;
   arr: string;
   duration: string;
+  seat_kind: 'NOT_LIVE';
   private_link: string;
+  backups: TrainBusBackupBus[];
 }
 
 export type TrainBusLeg = TrainBusTrainLeg | TrainBusBusLeg;
 
+export interface TrainBusChange {
+  code: string;
+  city: string;
+  name: string;
+  from_mode: 'train' | 'bus';
+  to_mode: 'train' | 'bus';
+  wait_minutes: number;
+  wait_str: string;
+  transfer_km: number;
+  bus_stop: string | null;
+}
+
 export interface TrainBusJourney {
   id: string;
-  kind: 'TRAIN_BUS' | 'BUS_TRAIN' | 'BUS_ONLY';
-  hub: {
-    code: string;
-    name: string;
-    city: string;
-    bus_stop: string;
-    transfer_km: number;
-    transfer_minutes: number;
-    detour: number;
-  } | null;
+  pattern: string;
+  modes: ('train' | 'bus')[];
+  leg_count: number;
+  change_count: number;
   legs: TrainBusLeg[];
+  changes: TrainBusChange[];
   dep: string;
   arr: string;
   total_minutes: number;
   total_str: string;
-  wait_minutes: number;
-  wait_str?: string;
   train_fare: number;
-  seat_kind: 'CONFIRMED' | 'RAC' | 'WAITLIST' | 'UNKNOWN' | 'BUS';
+  all_trains_confirmed: boolean;
+  has_bus: boolean;
+  bus_legs: number;
+  train_legs: number;
+  score: number;
+  rank: number;
 }
+
+export type TrainBusMode = 'mixed' | 'emergency';
 
 export interface TrainBusResponse {
   status: string;
+  mode: TrainBusMode;
   origin: string;
   destination: string;
   date: string;
   fetched_at: string;
   journeys: TrainBusJourney[];
-  hubs: { code: string; name: string; city: string; side: 'TRAIN_BUS' | 'BUS_TRAIN' }[];
+  places: { code: string; name: string; city: string; bus_stops: number }[];
   bus_data_available: boolean;
   bus_stops_near_origin?: number;
   bus_stops_near_destination?: number;
-  source?: { name: string; url: string; updated: string };
+  source?: { name: string | null; url: string | null; updated: string | null };
 }

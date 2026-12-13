@@ -86,6 +86,13 @@ async def cors_headers_middleware(request, call_next):
         return JSONResponse(content={"ok": True}, status_code=200, headers=headers)
 
     response = await call_next(request)
+    # The page itself must never be cached, so a new deploy shows up on the next visit.
+    # Built files under /assets/ have a content hash in their names, so they can be cached for good.
+    path = request.url.path
+    if path.startswith("/assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/api/") and "text/html" in (response.headers.get("content-type") or ""):
+        response.headers["Cache-Control"] = "no-cache"
     if origin and origin != "*":
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"

@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Sparkles,
   ArrowRight,
-  Zap,
   Wrench,
   Copy,
   Check,
@@ -127,7 +126,6 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   onOpenFareBreakdown,
   onOpenWatchdog,
   onOpenExportShare,
-  onSwitchToOptimizer,
 }) => {
   // Load saved sessions from localStorage
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
@@ -172,9 +170,6 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({});
   const [expandedRoutes, setExpandedRoutes] = useState<Record<string, boolean>>({});
 
-  // Real-time live Indian Standard Time clock
-  const [currentTimeIST, setCurrentTimeIST] = useState<string>('');
-
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -182,24 +177,6 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   // Active session object
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
   const messages = activeSession?.messages || [];
-
-  // Live IST Clock interval
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const formatted = new Intl.DateTimeFormat('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
-      }).format(now);
-      setCurrentTimeIST(formatted);
-    };
-    updateClock();
-    const interval = setInterval(updateClock, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   // Persist sessions to localStorage
   useEffect(() => {
@@ -521,7 +498,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
             className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-[var(--rw-primary)] hover:opacity-90 text-white shadow-xs transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>New Travel Chat</span>
+            <span>New chat</span>
           </button>
           <button
             type="button"
@@ -535,7 +512,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
         {/* Sessions List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1 scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700">
           <div className="px-2 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-            Recent Conversations
+            Your chats
           </div>
 
           {sessions.map((sess) => {
@@ -559,7 +536,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                       isCurrent ? 'text-[var(--rw-primary)]' : 'text-zinc-400'
                     }`}
                   />
-                  <span className="truncate">{sess.title}</span>
+                  <span className="truncate">{sess.title === 'Welcome to IRCTC AGENT' || sess.title === 'New Travel Chat' ? 'New chat' : sess.title}</span>
                 </div>
                 <button
                   type="button"
@@ -574,16 +551,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
           })}
         </div>
 
-        {/* Sidebar Footer */}
-        <div className="p-3 border-t border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-400 flex items-center justify-between shrink-0">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>IRCTC Live Engine</span>
-          </span>
-          <span className="font-mono text-[10px]">
-            {sessions.length} {sessions.length === 1 ? 'thread' : 'threads'}
-          </span>
-        </div>
+        <p className="p-3 border-t border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-400 shrink-0">Chats are saved on this device only.</p>
       </aside>
 
       {/* Main Full-Screen Chat View */}
@@ -622,56 +590,16 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-zinc-100 truncate">
-                  {activeSession?.title || 'IRCTC AGENT'}
+                <h2 className="text-sm sm:text-[15px] font-bold text-zinc-950 dark:text-zinc-100 truncate">
+                  {activeSession?.title === 'Welcome to IRCTC AGENT' || activeSession?.title === 'New Travel Chat' ? 'AI travel assistant' : activeSession?.title || 'AI travel assistant'}
                 </h2>
-                <span className="hidden md:inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live IRCTC Portal
-                </span>
               </div>
-              <p className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
-                Direct seats • Same-train split berths • Tatkal quotas • Live charting
-              </p>
+              <p className="text-[12px] text-zinc-500 dark:text-zinc-400 truncate">Ask in plain words. I check live seats and routes for you.</p>
             </div>
           </div>
 
           {/* Header Right: Real-time Live Indian Standard Time (IST) Clock & Quick Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Live IST Digital Clock */}
-            {currentTimeIST && (
-              <div
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 shadow-2xs"
-                title="Current Indian Standard Time (IST) in real-time"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="font-semibold tracking-tight tabular-nums">{currentTimeIST}</span>
-                <span className="text-zinc-400 text-[10px]">IST</span>
-              </div>
-            )}
-
-            {onSwitchToOptimizer && (
-              <button
-                type="button"
-                onClick={() => onSwitchToOptimizer()}
-                className="hidden lg:flex items-center gap-1 px-2.5 py-1 text-xs font-mono font-medium rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Switch to Direct Optimizer matrix"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>Optimizer</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleCreateNewSession}
-              className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Start New Chat Session"
-            >
-              <Plus className="w-3.5 h-3.5 text-[var(--rw-primary)]" />
-              <span>New Chat</span>
-            </button>
-
             <button
               type="button"
               onClick={handleClearCurrentChat}
@@ -691,6 +619,49 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               const hasSteps = msg.steps && msg.steps.length > 0;
               const hasRoutes = msg.routes && msg.routes.length > 0;
               const isStreamingThis = msg.status === 'streaming';
+
+              // A fresh chat shows a clean start screen instead of the long welcome bubble.
+              if (msg.id.startsWith('welcome-') && messages.length === 1) {
+                const starters: { icon: React.ElementType; title: string; text: string; prompt: string }[] = [
+                  { icon: TrainFront, title: 'Find trains', text: 'Delhi to Mumbai tomorrow in 3A, confirmed only', prompt: 'From Delhi to Mumbai tomorrow in 3A confirmed only' },
+                  { icon: Compass, title: 'Under a budget', text: 'Jhansi to Bangalore on 28 Dec under ₹1,500', prompt: 'Trains from Jhansi to Bangalore on 28 Dec under 1500' },
+                  { icon: Sparkles, title: 'Best day to travel', text: 'Compare seats for 5 days, Delhi to Bengaluru', prompt: 'Compare 5-day seat availability from NDLS to SBC' },
+                  { icon: MessageSquare, title: 'Rules and refunds', text: 'Tatkal timings, cancellation and refund rules', prompt: 'What are the Tatkal booking timings and refund rules?' },
+                ];
+                return (
+                  <div key={msg.id} className="pt-4 sm:pt-10 text-center">
+                    <span className="mx-auto w-14 h-14 rounded-2xl bg-[var(--rw-primary)] text-white flex items-center justify-center shadow-md" aria-hidden="true">
+                      <TrainFront className="w-7 h-7" />
+                    </span>
+                    <h3 className="mt-4 text-[24px] sm:text-[30px] font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">{getDynamicGreeting()}! Where are you headed?</h3>
+                    <p className="mt-1.5 text-[14px] sm:text-[15px] text-zinc-500 dark:text-zinc-400 max-w-xl mx-auto">
+                      Tell me your trip in plain words. I search live seats, same-train splits and routes with one change, and explain IRCTC rules.
+                    </p>
+                    <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left max-w-3xl mx-auto">
+                      {starters.map(({ icon: Icon, title, text, prompt }) => (
+                        <button
+                          key={title}
+                          type="button"
+                          onClick={() => sendMessage(prompt)}
+                          disabled={isStreaming}
+                          className="group flex items-start gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 hover:border-[var(--rw-primary)] hover:shadow-[0_8px_24px_rgba(20,30,60,0.08)] transition"
+                        >
+                          <span className="shrink-0 w-10 h-10 rounded-xl bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] flex items-center justify-center" aria-hidden="true">
+                            <Icon className="w-5 h-5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center justify-between gap-2 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+                              {title}
+                              <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-[var(--rw-primary)] group-hover:translate-x-0.5 transition" aria-hidden="true" />
+                            </span>
+                            <span className="block mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">“{text}”</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div
@@ -948,10 +919,10 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                 value={inputPrompt}
                 onChange={(e) => setInputPrompt(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask anything: 'Trains from Jhansi to Bangalore on 28 Dec under 1500', or Tatkal rules..."
+                placeholder="Where do you want to go? e.g. Delhi to Patna this Friday under ₹1,500"
                 rows={1}
                 disabled={isStreaming}
-                className="flex-1 max-h-36 resize-none bg-transparent px-3 py-2 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-hidden leading-relaxed"
+                className="flex-1 max-h-36 resize-none bg-transparent px-3 py-2.5 text-sm sm:text-[15px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-hidden leading-relaxed"
               />
 
               {isStreaming ? (
@@ -976,10 +947,10 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3 h-3 text-[var(--rw-primary)]" />
-                <span>IRCTC Agent with Live Web Intel & Route Discovery</span>
+                <span>Answers can be wrong. Always confirm seats and fares on IRCTC.</span>
               </span>
               <span className="hidden sm:inline">Press Enter ↵ to send</span>
             </div>

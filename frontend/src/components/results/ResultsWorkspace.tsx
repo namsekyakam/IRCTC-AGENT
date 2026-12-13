@@ -24,6 +24,8 @@ import {
   weekday,
   withLegDates,
   hasConfirmedSeats,
+  prettyStation,
+  shortDate,
 } from './resultUtils';
 
 type RouteView = 'BEST' | 'CONFIRMED' | 'DIRECT' | 'CHANGE';
@@ -392,8 +394,8 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const isStale = !Number.isNaN(fetchedMs) && now - fetchedMs > STALE_AFTER_MIN * 60000;
   const freshness = timeAgo(fetchedAt, now);
 
-  const quotaName = IRCTC_QUOTAS.find((q) => q.code === quota)?.label.replace(/\s*\(.*\)$/, '') || quota;
-  const routeLine = `${fromStation?.name || fromStation?.code || ''} → ${toStation?.name || toStation?.code || ''}`;
+  const quotaName = IRCTC_QUOTAS.find((q) => q.code === quota)?.label.replace(/\s*\(.*\)$/, '').replace(/\s+Quota$/i, '') || quota;
+  const routeLine = `${prettyStation(fromStation?.name) || fromStation?.code || ''} → ${prettyStation(toStation?.name) || toStation?.code || ''}`;
 
   const segBtn = (id: RouteView, label: string) => (
     <button
@@ -425,7 +427,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
 
   const station = ({ s }: { s: StationItem | null }) => (
     <span className="flex items-center gap-2 min-w-0">
-      <span className="truncate font-semibold">{s?.name || 'Not set'}</span>
+      <span className="truncate font-semibold" title={s?.name}>{prettyStation(s?.name) || 'Not set'}</span>
       {s?.code && (
         <span className="shrink-0 text-[12px] font-medium px-2 py-0.5 rounded-full bg-[var(--rw-chip)] text-[var(--rw-muted)]">{s.code}</span>
       )}
@@ -489,8 +491,8 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             </> })}
           </div>
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
-          {summaryField({ label: "Journey date", className: "flex-[1_1_150px]", children: <>
-            {formatLongDate(journeyDate)}
+          {summaryField({ label: "Journey date", className: "flex-[1_1_120px]", children: <>
+            {shortDate(journeyDate) || formatLongDate(journeyDate)}
           </> })}
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
           {summaryField({ label: "Class", className: "flex-[1_1_130px]", children: <>

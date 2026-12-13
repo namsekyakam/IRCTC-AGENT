@@ -16,6 +16,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import { StationInput } from './StationInput';
+import { CalendarPopover } from './ui/CalendarPopover';
 import { getVacancyFinder } from '../services/api';
 import type { StationItem, VacancyFinderResponse } from '../types';
 import { localIsoDate } from '../utils/time';
@@ -78,6 +79,7 @@ export const VacancyFinderView: React.FC = () => {
   const [fromStation, setFromStation] = useState<StationItem | null>(null);
   const [toStation, setToStation] = useState<StationItem | null>(null);
   const [journeyDate, setJourneyDate] = useState<string>(dateLabel(0).iso);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const [recent, setRecent] = useState<RecentSearch[]>([]);
   const [result, setResult] = useState<VacancyFinderResponse | null>(null);
@@ -181,7 +183,7 @@ export const VacancyFinderView: React.FC = () => {
             <Calendar className="w-3.5 h-3.5" />
             Journey Date
           </label>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="relative grid grid-cols-4 gap-2">
             {quickDates.map(qd => (
               <button
                 key={qd.iso}
@@ -196,12 +198,24 @@ export const VacancyFinderView: React.FC = () => {
                 <div className="text-sm font-bold text-[var(--rw-text)] font-mono">{qd.sub}</div>
               </button>
             ))}
-            <input
-              type="date"
-              value={journeyDate}
-              onChange={e => setJourneyDate(e.target.value)}
-              className="rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-2 py-2.5 text-xs font-mono text-[var(--rw-text)] focus:outline-none"
-            />
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={calendarOpen}
+              onClick={() => setCalendarOpen((o) => !o)}
+              className={`rounded-xl border px-2 py-2.5 text-center transition ${
+                !quickDates.some((qd) => qd.iso === journeyDate) ? 'border-2 bg-[var(--rw-primary-soft)]' : 'border-[var(--rw-border)] bg-[var(--rw-card)] hover:bg-[var(--rw-bg)]'
+              }`}
+              style={!quickDates.some((qd) => qd.iso === journeyDate) ? { borderColor: accentColor } : {}}
+            >
+              <div className="text-[11px] text-[var(--rw-muted)]">Other date</div>
+              <div className="text-sm font-bold text-[var(--rw-text)]">
+                {quickDates.some((qd) => qd.iso === journeyDate)
+                  ? 'Calendar'
+                  : new Date(journeyDate + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              </div>
+            </button>
+            {calendarOpen && <CalendarPopover value={journeyDate} onSelect={setJourneyDate} onClose={() => setCalendarOpen(false)} align="left" />}
           </div>
         </div>
 

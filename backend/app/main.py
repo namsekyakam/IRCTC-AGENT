@@ -51,7 +51,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("IrctcAgent.API")
 
 app = FastAPI(
-    title="IRCTC AGENT API",
+    title="Safarnama API",
     description="Public High-Performance Indian Railways Route & Live Seat Discovery Agent",
     version="2.0.0"
 )

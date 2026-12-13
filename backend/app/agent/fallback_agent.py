@@ -1,5 +1,5 @@
 """
-Smart Heuristic & Rule-Based Fallback Agent for IRCTC Agent.
+Smart Heuristic & Rule-Based Fallback Agent for Safarnama.
 Provides robust natural language understanding and tool dispatch even when
 no external LLM API key (OpenAI/Gemini/Ollama) is configured.
 """
@@ -385,8 +385,8 @@ class SmartFallbackAgent:
         if re.search(r"\b(what(s|\s+is)?\s+your\s+name|who\s+are\s+you|who\s+made\s+you|who\s+created\s+you|what\s+are\s+you|your\s+name)\b", clean_text):
             return {
                 "text": (
-                    f"👋 **Namaste and {time_greeting}! I am IRCTC AGENT.**\n\n"
-                    "I am your autonomous Indian Railways travel assistant and ticket intelligence engine. "
+                    f"👋 **Namaste and {time_greeting}! I am Safarnama, your train travel assistant.**\n\n"
+                    "Safarnama is an independent site, not affiliated with IRCTC or Indian Railways. "
                     "I can help you:\n"
                     "• 🎫 **Discover Confirmed Tickets:** Find direct trains, same-train split-seat hacks, and alternate boarding routes.\n"
                     "• ⚡ **Tatkal & Quotas:** Check Tatkal timings, Premium Tatkal surge rules, Ladies, and Senior Citizen quotas.\n"
@@ -478,7 +478,7 @@ class SmartFallbackAgent:
         if is_greeting and not has_travel_intent and len(text.split()) <= 6:
             return {
                 "text": (
-                    f"👋 **Namaste and {time_greeting}! I am IRCTC AGENT.**\n\n"
+                    f"👋 **Namaste and {time_greeting}! I am Safarnama, your train travel assistant.**\n\n"
                     "I can help you discover confirmed Indian Railway tickets, uncover same-train split seats, check tatkal quotas, track live schedules, and optimize fares.\n\n"
                     "**Try asking me:**\n"
                     "• *'Find confirmed trains from Delhi to Jodhpur tomorrow in 3A'*\n"

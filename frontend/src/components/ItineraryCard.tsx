@@ -136,7 +136,7 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
 
   const handleCopy = () => {
     const routeTitle = fromName && toName ? `${fromName} → ${toName} (${doj})` : `${itinerary.origin} → ${itinerary.destination}`;
-    const text = `IRCTC AGENT — Route Option #${itinerary.rank} [${routeTitle}]:
+    const text = `Safarnama — Route Option #${itinerary.rank} [${routeTitle}]:
 Leg 1: ${leg1.train_no} ${leg1.train_name} (${leg1.from} ${leg1.departure} → ${leg1.to} ${leg1.arrival})
 ${leg2 ? `Transfer: ${itinerary.layover_str} layover at ${itinerary.hub} (${itinerary.transfer_type})${itinerary.inter_station_transfer ? ` [Inter-station: ${leg1.to} -> ${leg2.from}, ~${itinerary.hub_distance_km}km, ~${itinerary.recommended_cab_mins}m cab]` : ''}\nLeg 2: ${leg2.train_no} ${leg2.train_name} (${leg2.from} ${leg2.departure} → ${leg2.to} ${leg2.arrival})\n` : ''}Total Travel: ${itinerary.total_duration_str} | Combined Fare: ₹${itinerary.best_fare} (${itinerary.best_fare_class})
 Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` (${itinerary.confirmation_probability}% probability)` : ''}`;

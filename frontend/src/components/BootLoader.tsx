@@ -6,7 +6,7 @@ interface BootLoaderProps {
 
 export const BootLoader: React.FC<BootLoaderProps> = ({ onComplete }) => {
   const [progress, setProgress] = useState(0);
-  const [stepText, setStepText] = useState('Initializing IRCTC AGENT...');
+  const [stepText, setStepText] = useState('Starting Safarnama...');
   const [isFading, setIsFading] = useState(false);
 
   useEffect(() => {
@@ -53,17 +53,17 @@ export const BootLoader: React.FC<BootLoaderProps> = ({ onComplete }) => {
       <div className="max-w-xs w-full px-6 flex flex-col items-center space-y-6">
         {/* Brand Mark */}
         <div className="relative">
-          <img src="/logo-mark.png" alt="IRCTC AGENT" className="h-16 w-auto object-contain animate-pulse" />
+          <img src="/logo-mark.png" alt="Safarnama" className="h-16 w-auto object-contain animate-pulse" />
           <div className="absolute -inset-1 rounded-xl border border-zinc-300 dark:border-zinc-700 -z-10 animate-ping opacity-30" />
         </div>
 
         {/* Brand & Subtitle */}
         <div className="text-center space-y-1">
-          <h1 className="font-mono font-black text-lg tracking-widest uppercase">
-            IRCTC AGENT
+          <h1 className="font-serif font-bold text-2xl tracking-[0.18em] uppercase">
+            Safarnama
           </h1>
           <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-            Smart Confirmed Route Engine
+            Your train journey planner
           </p>
         </div>
 

@@ -34,7 +34,7 @@ export const ExportShareModal: React.FC<ExportShareModalProps> = ({
 
   // Construct WhatsApp Card Message
   const buildWhatsAppText = () => {
-    let msg = `🚆 *IRCTC AGENT — TRAVEL PLAN* 🚆\n`;
+    let msg = `🚆 *SAFARNAMA — TRAVEL PLAN* 🚆\n`;
     msg += `📍 *Route:* ${fromName} (${itinerary.origin}) ➔ ${toName} (${itinerary.destination})\n`;
     msg += `📅 *Date of Journey:* ${doj}\n`;
     msg += `⏱️ *Total Travel Time:* ${itinerary.total_duration_str}\n`;
@@ -67,7 +67,7 @@ export const ExportShareModal: React.FC<ExportShareModalProps> = ({
       msg += `\n🎫 *Direct Booking Link:*\n${itinerary.irctc_link}\n`;
     }
 
-    msg += `\n_Generated via IRCTC AGENT_`;
+    msg += `\n_Planned with Safarnama (independent, not affiliated with IRCTC). Book on the official IRCTC site._`;
     return msg;
   };
 

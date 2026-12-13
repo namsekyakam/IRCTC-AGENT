@@ -706,7 +706,19 @@ const MainApp: React.FC = () => {
               setTravelClass={setSearchClass}
               onSubmit={handleSearchSubmit}
               isSearching={isSearching}
-              nav={<WorkspaceNav {...navProps} variant="hero" activeLabel="Trains" onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />}
+              nav={
+                <WorkspaceNav
+                  {...navProps}
+                  variant="hero"
+                  // The search card tabs already cover Trains, Seat-hop, PNR, Live status and the AI agent,
+                  // so the homepage bar only links what the tabs don't.
+                  tools={[
+                    { label: seatAlerts.length ? `Seat alerts (${seatAlerts.length})` : 'Seat alerts', onClick: () => setIsSeatAlertsOpen(true) },
+                    { label: 'How it works', onClick: () => setIsHowItWorksOpen(true) },
+                  ]}
+                  onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                />
+              }
               tabs={[
                 { label: 'Trains', icon: TrainFront, active: true },
                 { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
@@ -747,10 +759,6 @@ const MainApp: React.FC = () => {
                   setToStation(to);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onSeatHop={() => setActiveMode('VACANCY')}
-                onTrack={() => setIsTrackModalOpen(true)}
-                onPnr={() => setIsPnrModalOpen(true)}
-                onAgent={() => setActiveMode('AGENT')}
               />
             </main>
           )}

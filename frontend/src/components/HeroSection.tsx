@@ -68,6 +68,94 @@ const Cell: React.FC<{ label: string; value: string; sub: string; className?: st
 
 const overlayInput = 'absolute inset-0 w-full h-full opacity-0 cursor-pointer';
 
+export interface SearchFieldsProps {
+  fromStation: StationItem | null;
+  toStation: StationItem | null;
+  setFromStation: (s: StationItem | null) => void;
+  setToStation: (s: StationItem | null) => void;
+  handleSwap: () => void;
+  journeyDate: string;
+  setJourneyDate: (d: string) => void;
+  quota: string;
+  setQuota: (q: string) => void;
+  travelClass: string;
+  setTravelClass: (c: string) => void;
+}
+
+/** The big From / To / Travel date / Class / Quota boxes, shared by the homepage and Modify search. */
+export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
+  fromStation,
+  toStation,
+  setFromStation,
+  setToStation,
+  handleSwap,
+  journeyDate,
+  setJourneyDate,
+  quota,
+  setQuota,
+  travelClass,
+  setTravelClass,
+}) => {
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const d = parseIso(journeyDate);
+  const dateValue = d ? `${d.getDate()} ${MONTHS[d.getMonth()]}'${String(d.getFullYear()).slice(2)}` : 'Pick a date';
+  const dateSub = d ? DAYS[d.getDay()] : '';
+  const classLabel = CLASS_OPTIONS.find(([v]) => v === travelClass)?.[1] || travelClass;
+  const quotaItem = IRCTC_QUOTAS.find((q) => q.code === quota);
+  const quotaName = quotaItem?.label.replace(/\s*\(.*\)$/, '') || quota;
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1.25fr_1fr_1fr_1fr] rounded-2xl border border-[var(--rw-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--rw-border)]">
+      <div className="relative">
+        <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
+        <button
+          type="button"
+          onClick={handleSwap}
+          title="Swap From and To"
+          aria-label="Swap From and To"
+          className="absolute z-20 right-4 -bottom-5 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-right-5 w-10 h-10 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-md flex items-center justify-center hover:border-[var(--rw-primary)]"
+        >
+          <ArrowRightLeft className="w-4 h-4 rotate-90 lg:rotate-0" />
+        </button>
+      </div>
+      <div className="lg:pl-3">
+        <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
+      </div>
+      <div className="grid grid-cols-2 lg:contents divide-x divide-[var(--rw-border)]">
+        <Cell label="Travel date" value={dateValue} sub={dateSub} className="cursor-pointer">
+          <button
+            type="button"
+            aria-label={`Travel date, ${dateValue} ${dateSub}. Change date`}
+            aria-expanded={calendarOpen}
+            aria-haspopup="dialog"
+            onClick={() => setCalendarOpen((o) => !o)}
+            className="absolute inset-0 w-full h-full cursor-pointer"
+          />
+          {calendarOpen && <CalendarPopover value={journeyDate} onSelect={setJourneyDate} onClose={() => setCalendarOpen(false)} />}
+        </Cell>
+        <Cell label="Class" value={travelClass === 'ALL' ? 'All' : travelClass} sub={classLabel} className="lg:border-r border-[var(--rw-border)]">
+          <select aria-label="Class" value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={overlayInput}>
+            {CLASS_OPTIONS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+                {v !== 'ALL' ? ` (${v})` : ''}
+              </option>
+            ))}
+          </select>
+        </Cell>
+      </div>
+      <Cell label="Quota" value={quotaName.replace(' Quota', '')} sub={quotaItem ? `${quota} quota` : ''}>
+        <select aria-label="Quota" value={quota} onChange={(e) => setQuota(e.target.value)} className={overlayInput}>
+          {IRCTC_QUOTAS.map((q) => (
+            <option key={q.code} value={q.code}>
+              {q.label}
+            </option>
+          ))}
+        </select>
+      </Cell>
+    </div>
+  );
+};
+
 export const HeroSection: React.FC<HeroSectionProps> = ({
   fromStation,
   toStation,
@@ -85,30 +173,25 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   nav,
   tabs = [],
 }) => {
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const d = parseIso(journeyDate);
-  const dateValue = d ? `${d.getDate()} ${MONTHS[d.getMonth()]}'${String(d.getFullYear()).slice(2)}` : 'Pick a date';
-  const dateSub = d ? DAYS[d.getDay()] : '';
-  const classLabel = CLASS_OPTIONS.find(([v]) => v === travelClass)?.[1] || travelClass;
-  const quotaItem = IRCTC_QUOTAS.find((q) => q.code === quota);
-  const quotaName = quotaItem?.label.replace(/\s*\(.*\)$/, '') || quota;
 
   return (
     <section className="w-full no-print">
       {/* Photo band with the navigation */}
-      <div className="relative h-[300px] sm:h-[340px] overflow-hidden">
-        <img
-          src="/hero-train.jpg"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
-          fetchPriority="high"
-        />
-        <div
-          className="absolute inset-0"
-          aria-hidden="true"
-          style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
-        />
-        <div className="relative">{nav}</div>
+      <div className="relative h-[300px] sm:h-[340px]">
+        {/* Only the photo is clipped, so the Settings menu can open over the search card */}
+        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+          <img
+            src="/hero-train.jpg"
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
+            fetchPriority="high"
+          />
+          <div
+            className="absolute inset-0"
+            style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
+          />
+        </div>
+        <div className="relative z-30">{nav}</div>
         <div className="relative max-w-[1180px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8">
           <h1 className="text-[26px] sm:text-[36px] font-extrabold tracking-tight text-white leading-tight">Book smarter train journeys</h1>
           <p className="mt-1 text-[15px] sm:text-[17px] text-white/85">Live seats, same-train splits and alternate routes, all in one search.</p>
@@ -149,55 +232,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <span className="text-[var(--rw-muted)]">Live availability from Indian Railways data</span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1.25fr_1fr_1fr_1fr] rounded-2xl border border-[var(--rw-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--rw-border)]">
-              <div className="relative">
-                <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
-                <button
-                  type="button"
-                  onClick={handleSwap}
-                  title="Swap From and To"
-                  aria-label="Swap From and To"
-                  className="absolute z-20 right-4 -bottom-5 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-right-5 w-10 h-10 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-md flex items-center justify-center hover:border-[var(--rw-primary)]"
-                >
-                  <ArrowRightLeft className="w-4 h-4 rotate-90 lg:rotate-0" />
-                </button>
-              </div>
-              <div className="lg:pl-3">
-                <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
-              </div>
-              <div className="grid grid-cols-2 lg:contents divide-x divide-[var(--rw-border)]">
-                <Cell label="Travel date" value={dateValue} sub={dateSub} className="cursor-pointer">
-                  <button
-                    type="button"
-                    aria-label={`Travel date, ${dateValue} ${dateSub}. Change date`}
-                    aria-expanded={calendarOpen}
-                    aria-haspopup="dialog"
-                    onClick={() => setCalendarOpen((o) => !o)}
-                    className="absolute inset-0 w-full h-full cursor-pointer"
-                  />
-                  {calendarOpen && <CalendarPopover value={journeyDate} onSelect={setJourneyDate} onClose={() => setCalendarOpen(false)} />}
-                </Cell>
-                <Cell label="Class" value={travelClass === 'ALL' ? 'All' : travelClass} sub={classLabel} className="lg:border-r border-[var(--rw-border)]">
-                  <select aria-label="Class" value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={overlayInput}>
-                    {CLASS_OPTIONS.map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                        {v !== 'ALL' ? ` (${v})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </Cell>
-              </div>
-              <Cell label="Quota" value={quotaName.replace(' Quota', '')} sub={quotaItem ? `${quota} quota` : ''}>
-                <select aria-label="Quota" value={quota} onChange={(e) => setQuota(e.target.value)} className={overlayInput}>
-                  {IRCTC_QUOTAS.map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.label}
-                    </option>
-                  ))}
-                </select>
-              </Cell>
-            </div>
+            <SearchFieldsGrid
+              fromStation={fromStation}
+              toStation={toStation}
+              setFromStation={setFromStation}
+              setToStation={setToStation}
+              handleSwap={handleSwap}
+              journeyDate={journeyDate}
+              setJourneyDate={setJourneyDate}
+              quota={quota}
+              setQuota={setQuota}
+              travelClass={travelClass}
+              setTravelClass={setTravelClass}
+            />
           </div>
 
           <button

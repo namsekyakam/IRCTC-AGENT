@@ -105,16 +105,16 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
       <button type="button" onClick={onHome} className="flex items-center shrink-0" title="Go to home" aria-label="Safarnama, go to home">
         {variant === 'hero' ? (
           <>
-            <img src="/logo-mark-light.png" alt="" className="h-9 w-auto sm:hidden" />
-            <img src="/logo-full-light.png" alt="" className="hidden sm:block h-12 w-auto" />
+            <img src="/safarnama-mark-light.png" alt="" className="h-9 w-auto sm:hidden" />
+            <img src="/safarnama-logo-light.png" alt="" className="hidden sm:block h-14 w-auto" />
           </>
         ) : (
           <>
             {/* Dark navy logo on light themes, white version on the dark theme */}
-            <img src="/logo-mark.png" alt="" className="h-9 w-auto sm:hidden dark:hidden" />
-            <img src="/logo-mark-light.png" alt="" className="h-9 w-auto hidden dark:block dark:sm:hidden" />
-            <img src="/logo-full.png" alt="" className="hidden sm:block dark:sm:hidden h-12 w-auto" />
-            <img src="/logo-full-light.png" alt="" className="hidden dark:sm:block h-12 w-auto" />
+            <img src="/safarnama-mark.png" alt="" className="h-9 w-auto sm:hidden dark:hidden" />
+            <img src="/safarnama-mark-light.png" alt="" className="h-9 w-auto hidden dark:block dark:sm:hidden" />
+            <img src="/safarnama-logo.png" alt="" className="hidden sm:block dark:sm:hidden h-14 w-auto" />
+            <img src="/safarnama-logo-light.png" alt="" className="hidden dark:sm:block h-14 w-auto" />
           </>
         )}
       </button>

@@ -8,9 +8,9 @@
   "background_color": "#ffffff",
   "theme_color": "#0e1e54",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/safarnama-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/safarnama-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/safarnama-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "categories": ["travel", "navigation", "utilities"]
 }

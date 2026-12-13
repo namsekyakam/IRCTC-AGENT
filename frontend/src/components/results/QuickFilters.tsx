@@ -42,10 +42,7 @@ export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onM
         )}
       </button>
       <Divider />
-      <button type="button" aria-pressed={value.onlyAvailable} onClick={() => set('onlyAvailable', !value.onlyAvailable)} className={chip(value.onlyAvailable)}>
-        {value.onlyAvailable && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-        Confirmed seats
-      </button>
+      {/* "Confirmed seats" lives in the Confirmed tab below, so it is not repeated here. */}
       <button type="button" aria-pressed={value.sameStationOnly} onClick={() => set('sameStationOnly', !value.sameStationOnly)} className={chip(value.sameStationOnly)}>
         {value.sameStationOnly && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
         No station change

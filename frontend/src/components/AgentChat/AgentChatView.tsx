@@ -72,7 +72,7 @@ function createDefaultWelcomeMessage(): ChatMessage {
     id: `welcome-${Date.now()}`,
     role: 'assistant',
     content:
-      `👋 **Namaste and ${greeting}! I am IRCTC AGENT.**\n\nI am your autonomous Indian Railways AI assistant. Powered by real-time train intelligence and deep rail search algorithms, I can help you:\n\n• 🎫 **Discover Confirmed Tickets:** Direct trains, same-train split-seat hacks, and alternate boarding routes.\n• ⚡ **Tatkal & Quotas:** Tatkal opening timings, Premium Tatkal surge rules, Ladies, and Senior Citizen quotas.\n• 🕒 **Timetables & Halts:** Live schedules, intermediate stops, and platform numbers.\n• 📋 **IRCTC Rules & Guidance:** Cancellation charges, refund rules, RAC rules, and luggage allowances.\n\nType where you want to travel, or select one of the suggested journeys below!`,
+      `👋 **Namaste and ${greeting}! I am Safarnama, your train travel assistant.**\n\nI can help you:\n\n• 🎫 **Discover Confirmed Tickets:** Direct trains, same-train split-seat hacks, and alternate boarding routes.\n• ⚡ **Tatkal & Quotas:** Tatkal opening timings, Premium Tatkal surge rules, Ladies, and Senior Citizen quotas.\n• 🕒 **Timetables & Halts:** Live schedules, intermediate stops, and platform numbers.\n• 📋 **IRCTC Rules & Guidance:** Cancellation charges, refund rules, RAC rules, and luggage allowances.\n\nType where you want to travel, or select one of the suggested journeys below!`,
     timestamp: Date.now(),
     status: 'done',
     suggestions: INITIAL_SUGGESTIONS,
@@ -136,7 +136,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {}
-    const defaultSess = createNewSessionObject('Welcome to IRCTC AGENT');
+    const defaultSess = createNewSessionObject('Welcome to Safarnama');
     return [defaultSess];
   });
 
@@ -297,6 +297,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
 
       const sessionTitle =
         activeSession.title === 'Welcome to IRCTC AGENT' ||
+        activeSession.title === 'Welcome to Safarnama' ||
         activeSession.title === 'Welcome to Copilot' ||
         activeSession.title === 'New Travel Chat'
           ? query.length > 30
@@ -536,7 +537,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                       isCurrent ? 'text-[var(--rw-primary)]' : 'text-zinc-400'
                     }`}
                   />
-                  <span className="truncate">{sess.title === 'Welcome to IRCTC AGENT' || sess.title === 'New Travel Chat' ? 'New chat' : sess.title}</span>
+                  <span className="truncate">{sess.title === 'Welcome to IRCTC AGENT' || sess.title === 'Welcome to Safarnama' || sess.title === 'New Travel Chat' ? 'New chat' : sess.title}</span>
                 </div>
                 <button
                   type="button"
@@ -583,7 +584,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               )}
             </button>
 
-            {/* Redesigned IRCTC AGENT Header Avatar */}
+            {/* Assistant avatar */}
             <div className="w-8 h-8 rounded-xl bg-[var(--rw-primary)] flex items-center justify-center text-white shadow-sm ring-1 ring-[var(--rw-primary-soft)] shrink-0">
               <TrainFront className="w-4 h-4" />
             </div>
@@ -591,7 +592,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm sm:text-[15px] font-bold text-zinc-950 dark:text-zinc-100 truncate">
-                  {activeSession?.title === 'Welcome to IRCTC AGENT' || activeSession?.title === 'New Travel Chat' ? 'AI travel assistant' : activeSession?.title || 'AI travel assistant'}
+                  {activeSession?.title === 'Welcome to IRCTC AGENT' || activeSession?.title === 'Welcome to Safarnama' || activeSession?.title === 'New Travel Chat' ? 'AI travel assistant' : activeSession?.title || 'AI travel assistant'}
                 </h2>
               </div>
               <p className="text-[12px] text-zinc-500 dark:text-zinc-400 truncate">Ask in plain words. I check live seats and routes for you.</p>
@@ -679,7 +680,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                   ) : (
                     <div
                       className="w-8 h-8 rounded-xl bg-[var(--rw-primary)] flex items-center justify-center text-white shadow-sm ring-1 ring-[var(--rw-primary-soft)] shrink-0 mt-0.5"
-                      title="IRCTC AGENT"
+                      title="Safarnama"
                     >
                       <TrainFront className="w-4 h-4" />
                     </div>

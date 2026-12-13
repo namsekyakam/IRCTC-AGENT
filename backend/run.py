@@ -1,4 +1,4 @@
-"""Starts the IRCTC AGENT API (which also serves the built website)."""
+"""Starts the Safarnama API (which also serves the built website)."""
 import os
 import sys
 
@@ -17,5 +17,5 @@ if __name__ == "__main__":
 
     # If startup fails, the error goes to the host's logs and the process exits,
     # so the host sees a failed deploy instead of a page that leaks settings.
-    print(f"Starting IRCTC AGENT on port {port}...", flush=True)
+    print(f"Starting Safarnama on port {port}...", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=port, proxy_headers=True, forwarded_allow_ips="*")

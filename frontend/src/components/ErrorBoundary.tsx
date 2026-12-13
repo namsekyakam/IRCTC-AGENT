@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertCircle className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-base font-bold">IrctcAgent Recovered From An Error</h2>
+              <h2 className="text-base font-bold">Safarnama recovered from an error</h2>
               <p className="text-xs text-zinc-500 mt-1">
                 The interface encountered an unexpected state. Click below to reload cleanly.
               </p>

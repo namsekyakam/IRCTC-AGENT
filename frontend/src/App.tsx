@@ -213,7 +213,7 @@ const MainApp: React.FC = () => {
           showToast(msg, 'success');
           if ('Notification' in window && Notification.permission === 'granted') {
             try {
-              new Notification('IRCTC Agent: seats are open', { body: msg, icon: '/icon-192.png' });
+              new Notification('Safarnama: seats are open', { body: msg, icon: '/icon-192.png' });
             } catch {
               // Some phones only allow notifications from a service worker.
             }
@@ -843,7 +843,7 @@ const MainApp: React.FC = () => {
         {/* "How It Works" Modal */}
         {isHowItWorksOpen && (
           <Modal
-            title="How IRCTC Agent works"
+            title="How Safarnama works"
             subtitle="Four ways it looks for a seat you can actually get"
             icon={<Info className="w-5 h-5" />}
             onClose={() => setIsHowItWorksOpen(false)}
@@ -880,11 +880,11 @@ const MainApp: React.FC = () => {
           <footer className="border-t border-[var(--rw-border)] mt-10 no-print">
             <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
               <div className="flex items-center gap-2.5">
-                <img src="/logo-full.png" alt="IRCTC Agent" className="h-9 w-auto dark:hidden" />
-                <img src="/logo-full-light.png" alt="IRCTC Agent" className="h-9 w-auto hidden dark:block" />
+                <img src="/logo-full.png" alt="Safarnama" className="h-9 w-auto dark:hidden" />
+                <img src="/logo-full-light.png" alt="Safarnama" className="h-9 w-auto hidden dark:block" />
                 <span>
-                  An independent project, not affiliated with
-                  Indian Railways or IRCTC.
+                  <strong className="text-[var(--rw-text)]">Safarnama is an independent information site.</strong> It is not affiliated with,
+                  endorsed by or run by IRCTC or Indian Railways. Tickets are booked only on the official IRCTC website or app.
                 </span>
               </div>
               <a

@@ -102,7 +102,7 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
 }) => (
   <header className={variant === 'hero' ? 'rw-nav-hero relative z-20 no-print' : 'bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print'}>
     <div className="max-w-[1180px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
-      <button type="button" onClick={onHome} className="flex items-center shrink-0" title="Go to home" aria-label="IRCTC Agent, go to home">
+      <button type="button" onClick={onHome} className="flex items-center shrink-0" title="Go to home" aria-label="Safarnama, go to home">
         {variant === 'hero' ? (
           <>
             <img src="/logo-mark-light.png" alt="" className="h-9 w-auto sm:hidden" />

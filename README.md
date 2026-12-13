@@ -1,6 +1,8 @@
-# 🚄 IRCTC AGENT
+# 🚄 Safarnama
 
-> **Intelligent Indian Railways Route Discovery, Confirmed Berth Optimization & 3D Visualizer**
+> **Find a confirmed Indian Railways seat: live availability, same-train splits and routes with one change.**
+>
+> Safarnama (formerly "IRCTC Agent") is an independent information site. It is not affiliated with, endorsed by or run by IRCTC or Indian Railways. Tickets are booked only on the official IRCTC website or app.
 
 [![TypeScript](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20Python%203.11-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)

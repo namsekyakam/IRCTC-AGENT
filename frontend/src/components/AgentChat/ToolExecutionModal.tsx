@@ -382,7 +382,7 @@ export const ToolExecutionModal: React.FC<ToolExecutionModalProps> = ({
         {/* Modal Footer */}
         <div className="px-5 py-3 border-t border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/80 flex items-center justify-between">
           <span className="text-[11px] font-mono text-zinc-400">
-            Powered by IRCTC Agentic Pipeline
+            Safarnama AI assistant
           </span>
           <button
             type="button"

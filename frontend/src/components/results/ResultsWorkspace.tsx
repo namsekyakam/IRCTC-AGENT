@@ -672,11 +672,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       </div>
 
       <footer className="mt-10 pt-4 border-t border-[var(--rw-border)] flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--rw-muted)]">
-        <span>
-          Availability and fares come from live railway data and can change. Always confirm on IRCTC before booking. IRCTC Agent is an independent
-          project, not affiliated with Indian Railways or IRCTC.
-        </span>
-        <span className="shrink-0">IRCTC Agent · Search results</span>
+        <span>Availability and fares come from live railway data and can change. Always confirm on the official IRCTC site before booking.</span>
       </footer>
 
       <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />

@@ -1,12 +1,12 @@
 {
-  "name": "IRCTC AGENT — Confirmed Seat Discovery & Smart Pathfinder",
-  "short_name": "IRCTC AGENT",
-  "description": "Production Indian Railways Route & Live Seat Finder with intelligent 1-transfer corridor optimization, same-train split ticketing, and guaranteed seat availability.",
+  "name": "Safarnama — Find a confirmed train seat",
+  "short_name": "Safarnama",
+  "description": "Find confirmed Indian Railways seats: live availability, same-train splits and routes with one change. Independent site, not affiliated with IRCTC or Indian Railways.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#ffffff",
+  "theme_color": "#0e1e54",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

@@ -130,7 +130,7 @@ export const StationInput: React.FC<StationInputProps> = ({
       {isOpen && suggestions.length > 0 && (
         <div
           role="listbox"
-          className={`absolute z-50 left-0 ${isCell ? 'w-[min(420px,calc(100vw-2rem))] top-full mt-2' : 'right-0 mt-1.5'} rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] max-h-72 overflow-y-auto p-1.5`}
+          className={`m-pop absolute z-50 left-0 ${isCell ? 'w-[min(420px,calc(100vw-2rem))] top-full mt-2' : 'right-0 mt-1.5'} rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] max-h-72 overflow-y-auto p-1.5`}
         >
           {suggestions.map((stn) => (
             <button
@@ -231,7 +231,7 @@ export const StationInput: React.FC<StationInputProps> = ({
       {isOpen && suggestions.length > 0 && (
         <div
           role="listbox"
-          className={`absolute z-50 left-0 ${isCell ? 'w-[min(420px,calc(100vw-2rem))] top-full mt-2' : 'right-0 mt-1.5'} rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] max-h-72 overflow-y-auto p-1.5`}
+          className={`m-pop absolute z-50 left-0 ${isCell ? 'w-[min(420px,calc(100vw-2rem))] top-full mt-2' : 'right-0 mt-1.5'} rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] max-h-72 overflow-y-auto p-1.5`}
         >
           {suggestions.map((stn) => (
             <button

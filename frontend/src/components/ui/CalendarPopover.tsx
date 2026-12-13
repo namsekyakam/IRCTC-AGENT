@@ -133,12 +133,12 @@ export const CalendarPopover: React.FC<CalendarPopoverProps> = ({ value, onSelec
 
   return (
     <>
-      {!inline && <div className="fixed inset-0 z-40 sm:hidden" style={{ background: 'rgba(11,18,32,0.45)' }} aria-hidden="true" />}
+      {!inline && <div className="animate-fade-in fixed inset-0 z-40 sm:hidden" style={{ background: 'rgba(11,18,32,0.45)' }} aria-hidden="true" />}
       <div
         ref={ref}
         role="dialog"
         aria-label="Choose travel date"
-        className={inline ? 'mt-2 rounded-2xl border border-[var(--rw-border)] p-4' : `fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:mt-2 sm:w-[640px] sm:max-h-none sm:overflow-visible sm:rounded-2xl border border-[var(--rw-border)] shadow-[0_20px_60px_rgba(10,20,52,0.25)] p-4 sm:p-5 ${alignCls}`}
+        className={inline ? 'animate-slide-up mt-2 rounded-2xl border border-[var(--rw-border)] p-4' : `m-sheet-sm fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:mt-2 sm:w-[640px] sm:max-h-none sm:overflow-visible sm:rounded-2xl border border-[var(--rw-border)] shadow-[0_20px_60px_rgba(10,20,52,0.25)] p-4 sm:p-5 ${alignCls}`}
         style={{ background: 'var(--rw-card)' }}
       >
         <div className="flex items-center justify-between gap-2 mb-3">

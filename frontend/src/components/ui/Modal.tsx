@@ -27,7 +27,7 @@ export const Modal: React.FC<ModalProps> = ({ title, subtitle, icon, onClose, ch
 
   return (
     <div
-      className="rw fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-[2px] no-print"
+      className="rw animate-fade-in fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 sm:backdrop-blur-[2px] no-print"
       style={{ backgroundColor: 'rgba(11, 18, 32, 0.55)' }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
@@ -36,7 +36,7 @@ export const Modal: React.FC<ModalProps> = ({ title, subtitle, icon, onClose, ch
         aria-modal="true"
         aria-label={title}
         style={{ backgroundColor: 'var(--rw-card)' }}
-        className={`${width} w-full max-h-[92vh] flex flex-col rounded-t-[22px] sm:rounded-[22px] border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-text)] shadow-[0_24px_60px_rgba(11,18,32,0.28)] animate-slide-up`}
+        className={`${width} w-full max-h-[92vh] flex flex-col rounded-t-[22px] sm:rounded-[22px] border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-text)] shadow-[0_24px_60px_rgba(11,18,32,0.28)] m-dialog`}
       >
         <div className="flex items-start gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-[var(--rw-border)]">
           {icon && (

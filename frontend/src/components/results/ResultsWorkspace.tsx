@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check } from 'lucide-react';
+import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront } from 'lucide-react';
 import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
 import { getMultiDateAvailability, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
@@ -403,7 +403,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       type="button"
       aria-pressed={view === id}
       onClick={() => setView(id)}
-      className={`shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors inline-flex items-center gap-1.5 ${
+      className={`m-press shrink-0 h-10 px-4 sm:px-5 rounded-full border text-[14px] transition-colors inline-flex items-center gap-1.5 ${
         id === 'CONFIRMED'
           ? view === id
             ? 'bg-[var(--rw-green)] border-[var(--rw-green)] text-white font-semibold'
@@ -616,11 +616,24 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       <div className="space-y-4" aria-busy={isSearching}>
         {isSearching ? (
           <>
-            <p className="text-[13px] text-[var(--rw-muted)]" role="status">
-              {searchStatusText || 'Checking trains and availability…'}
-            </p>
+            <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 sm:px-5 py-3.5 space-y-2.5">
+              <p className="text-[13px] font-medium text-[var(--rw-text)]" role="status">
+                {searchStatusText || 'Checking trains and availability…'}
+              </p>
+              <div className="m-track" aria-hidden="true">
+                <div className="m-track-runner">
+                  <span className="m-track-train">
+                    <TrainFront className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </div>
+            </div>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-5 space-y-4 rw-skeleton">
+              <div
+                key={i}
+                style={{ '--i': i } as React.CSSProperties}
+                className="m-rise m-shimmer rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-5 space-y-4"
+              >
                 <div className="h-5 w-64 max-w-full rounded bg-[var(--rw-chip)]" />
                 <div className="h-14 rounded-xl bg-[var(--rw-chip)]" />
               </div>
@@ -658,9 +671,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           </div>
         ) : (
           <>
-            {shown.slice(0, visible).map((it) => (
+            {shown.slice(0, visible).map((it, idx) => (
+              <div key={`${view}-${sortBy}-${it.id}`} className="m-rise" style={{ '--i': Math.min(idx % 10, 8) } as React.CSSProperties}>
               <ResultCard
-                key={it.id}
                 itinerary={it}
                 searchedClass={searchClass}
                 quota={quota}
@@ -671,6 +684,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
                 onToggleDetails={() => setExpandedId((cur) => (cur === it.id ? null : it.id))}
                 {...handlers}
               />
+              </div>
             ))}
             {visible < shown.length && (
               <div className="flex flex-col items-center gap-1.5 pt-2">

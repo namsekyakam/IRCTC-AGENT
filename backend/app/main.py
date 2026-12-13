@@ -93,6 +93,10 @@ async def cors_headers_middleware(request, call_next):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     elif not path.startswith("/api/") and "text/html" in (response.headers.get("content-type") or ""):
         response.headers["Cache-Control"] = "no-cache"
+    elif not path.startswith("/api/") and "Cache-Control" not in response.headers:
+        # Logos, icons and the manifest keep fixed names, so browsers must re-check them
+        # (a cheap ETag check) instead of guessing how long to keep an old copy.
+        response.headers["Cache-Control"] = "no-cache"
     if origin and origin != "*":
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"

@@ -17,6 +17,8 @@ Modes:
   * "emergency" ("Reach anyhow"): any mix, including all-train and all-bus, but every
     train leg must have a confirmed seat available right now. Bus legs can't be
     confirmed (no live bus seat data), so each one lists backup buses.
+  * "trains": train-only journeys of 2 to 5 legs, every train with a confirmed seat. The train
+    results page uses this for "more changes" when direct and one-change trains are full.
 """
 
 import asyncio
@@ -134,7 +136,7 @@ class TrainBusPlanner:
 
     # ---------- places ----------
 
-    def _places(self, bus: Optional[BusTimetable], origin: str, dest: str) -> List[Place]:
+    def _places(self, bus: Optional[BusTimetable], origin: str, dest: str, trains_only: bool = False) -> List[Place]:
         o, d = _station(origin), _station(dest)
         direct = max(_km(o, d), 1.0)
 
@@ -144,9 +146,11 @@ class TrainBusPlanner:
             stops = bus.stops_near_station(code, stop_km) if bus else {}
             return Place(key, code, _city(code), p, stations, stops)
 
+        # Train-only search: fewer stations per end, so the number of live searches stays sane.
+        ends = 2 if trains_only else 3
         places = [
-            make("O", origin, get_cluster_station_codes(origin)[:3], 8.0),
-            make("D", dest, get_cluster_station_codes(dest)[:3], 8.0),
+            make("O", origin, get_cluster_station_codes(origin)[:ends], 8.0),
+            make("D", dest, get_cluster_station_codes(dest)[:ends], 8.0),
         ]
         if direct < 40:
             return places
@@ -155,7 +159,7 @@ class TrainBusPlanner:
         candidates: Dict[str, float] = {}  # station code -> score (lower is better)
 
         # Big rail junctions on the way (where a train-to-train change works).
-        for i, h in enumerate(select_corridor_hubs(origin, dest, max_hubs=6)):
+        for i, h in enumerate(select_corridor_hubs(origin, dest, max_hubs=8 if trains_only else 6)):
             candidates[h.station_code] = h.detour_ratio + 0.02 * i
 
         # Railway towns the bus network links to the start or the destination.
@@ -215,7 +219,7 @@ class TrainBusPlanner:
             for b in places:
                 if b.progress <= a.progress or a.key == b.key:
                     continue
-                if a.key == "O" and b.key == "D" and mode == "mixed":
+                if a.key == "O" and b.key == "D" and mode in ("mixed", "trains"):
                     continue  # a direct train is the normal train search
                 sa, sb = _station(a.code), _station(b.code)
                 if not sa or not sb or _km(sa, sb) < MIN_TRAIN_KM:
@@ -240,7 +244,7 @@ class TrainBusPlanner:
                 if key in seen:
                     continue
                 seen.add(key)
-                if mode == "emergency" and not _confirmed(t):
+                if mode in ("emergency", "trains") and not _confirmed(t):
                     continue
                 arr = dep + datetime.timedelta(minutes=parse_duration_to_minutes(t.get("duration", "")))
                 links.setdefault((q[0], q[1]), []).append(Leg("train", q[0], q[1], dep, arr, train=t))
@@ -268,7 +272,7 @@ class TrainBusPlanner:
     def _buffer(prev: Leg, nxt_mode: str, place: Place) -> int:
         """Minutes needed to change at a place."""
         if prev.mode == "train" and nxt_mode == "train":
-            return 45
+            return 60  # trains run late; an hour at the same station is the least we suggest
         if prev.mode == "bus" and nxt_mode == "bus":
             return 20
         # Between the station and the bus stand.
@@ -279,14 +283,15 @@ class TrainBusPlanner:
 
     async def search(self, origin_code: str, dest_code: str, doj: str, quota: str = "GN", mode: str = "mixed", max_legs: int = MAX_LEGS) -> Dict[str, Any]:
         origin_code, dest_code = origin_code.upper(), dest_code.upper()
-        mode = "emergency" if mode == "emergency" else "mixed"
+        mode = mode if mode in ("emergency", "trains") else "mixed"
         max_legs = max(2, min(MAX_LEGS, int(max_legs or MAX_LEGS)))
         day = datetime.datetime.strptime(doj, "%d-%m-%Y").date()
         if not _station(origin_code) or not _station(dest_code):
             return {"mode": mode, "journeys": [], "places": [], "bus_data_available": False}
 
-        bus = await asyncio.to_thread(get_bus_timetable)
-        places = await asyncio.to_thread(self._places, bus, origin_code, dest_code)
+        # "trains": train-only journeys with 2 to 5 legs where every train has a confirmed seat.
+        bus = None if mode == "trains" else await asyncio.to_thread(get_bus_timetable)
+        places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
         by_key = {p.key: p for p in places}
         order = sorted(places, key=lambda p: p.progress)
         trains = await self._train_links(places, day, quota, mode)
@@ -517,6 +522,7 @@ class TrainBusPlanner:
             "arr": l.arr.strftime("%Y-%m-%dT%H:%M"),
             "duration": _fmt_dur((l.arr - l.dep).total_seconds() / 60),
             "seats": {c: i.get("raw_status") for c, i in av.items() if i.get("raw_status")},
+            "chances": {c: i.get("prediction") for c, i in av.items() if i.get("prediction") and i.get("is_waitlist")},
             "fares": fares,
             "best_fare": fares.get(best_cls, 0) if best_cls else 0,
             "best_class": best_cls,

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront } from 'lucide-react';
+import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront, Route } from 'lucide-react';
 import { haptic } from '../../utils/haptics';
-import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
-import { getMultiDateAvailability, searchStations } from '../../services/api';
+import type { MultiDateItem, RouteItinerary, StationItem, TrainBusJourney } from '../../types';
+import { getMultiDateAvailability, getTrainBus, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
 import { ResultCard } from './ResultCard';
+import { MixedResultCard } from './MixedResultCard';
 import type { ResultCardHandlers } from './ResultCard';
 import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
 import { QuickFilters } from './QuickFilters';
@@ -17,6 +18,7 @@ import {
   formatDayMonth,
   formatLongDate,
   isChange,
+  CHANCE_NOTE,
   legArr,
   legDep,
   parseIso,
@@ -29,7 +31,7 @@ import {
   shortDate,
 } from './resultUtils';
 
-type RouteView = 'BEST' | 'CONFIRMED' | 'DIRECT' | 'CHANGE';
+type RouteView = 'BEST' | 'CONFIRMED' | 'DIRECT' | 'CHANGE' | 'MORE';
 type SortKey = 'SCORE' | 'DEPARTURE' | 'DURATION' | 'FARE';
 
 const STALE_AFTER_MIN = 15;
@@ -248,6 +250,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const [visible, setVisible] = useState(PAGE);
   const [now, setNow] = useState(() => Date.now());
   const [stationNames, setStationNames] = useState<Record<string, string>>({});
+  // Journeys with 2 to 4 changes, every train confirmed. Fetched only when the person asks
+  // for 3 or more trains, because it runs many more live seat searches.
+  const [more, setMore] = useState<{ key: string; loading: boolean; journeys: TrainBusJourney[]; error?: string } | null>(null);
 
   // Older API responses don't carry station names. Look up any missing ones by code.
   useEffect(() => {
@@ -322,6 +327,48 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   }, []);
   useEffect(() => setNow(Date.now()), [fetchedAt]);
 
+  const moreKey = fromStation && toStation ? `${fromStation.code}|${toStation.code}|${journeyDate}|${quota}` : '';
+  const wantMore = filters.maxLegs >= 3 && !isSearching && !!moreKey;
+  useEffect(() => {
+    if (!wantMore || (more && more.key === moreKey && !more.error)) return;
+    const key = moreKey;
+    setMore({ key, loading: true, journeys: [] });
+    getTrainBus(fromStation!.code, toStation!.code, journeyDate, 'trains', 5, quota)
+      .then((r) => setMore((m) => (m && m.key === key ? { key, loading: false, journeys: r.journeys || [] } : m)))
+      .catch((e: unknown) =>
+        setMore((m) => (m && m.key === key ? { key, loading: false, journeys: [], error: e instanceof Error ? e.message : 'Search failed' } : m))
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantMore, moreKey]);
+
+  // Normal results already cover direct trains and one change: show a two-train journey from
+  // this search only when it uses trains the normal results don't have together.
+  const moreJourneys = useMemo(() => {
+    if (filters.maxLegs < 3 || !more || more.key !== moreKey) return [];
+    const known = new Set(routes.map((r) => r.legs.map((l) => l.train_no).join('>')));
+    const q = filters.trainText.toLowerCase().trim();
+    return more.journeys.filter((j) => {
+      if (j.leg_count > filters.maxLegs) return false;
+      const trains = j.legs.map((l) => (l.mode === 'train' ? l.train_no : '')).join('>');
+      if (j.leg_count < 3 && known.has(trains)) return false;
+      if (filters.departure !== 'ALL') {
+        const h = parseInt(j.dep.slice(11, 13), 10);
+        if (filters.departure === 'MORNING' && (h < 4 || h >= 12)) return false;
+        if (filters.departure === 'AFTERNOON' && (h < 12 || h >= 17)) return false;
+        if (filters.departure === 'NIGHT' && h < 17 && h >= 4) return false;
+      }
+      if (filters.maxDurationHours > 0 && j.total_minutes > filters.maxDurationHours * 60) return false;
+      if (q && !j.legs.some((l) => l.mode === 'train' && (l.train_no.toLowerCase().includes(q) || l.train_name.toLowerCase().includes(q)))) return false;
+      return true;
+    });
+  }, [more, moreKey, routes, filters]);
+  const moreLoading = filters.maxLegs >= 3 && (!more || more.key !== moreKey || more.loading);
+
+  // Leaving "3 or more trains" while on its tab: go back to the best options.
+  useEffect(() => {
+    if (filters.maxLegs < 3 && view === 'MORE') setView('BEST');
+  }, [filters.maxLegs, view]);
+
   const hubs = useMemo(() => {
     const m = new Map<string, string | null | undefined>();
     routes.forEach((r) => {
@@ -356,6 +403,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         }
       }
       if (q && !it.legs.some((l) => l.train_no.toLowerCase().includes(q) || l.train_name.toLowerCase().includes(q))) return false;
+      if (f.maxLegs === 1 && isChange(it)) return false;
       return true;
     });
   }, [routes, filters]);
@@ -366,8 +414,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       CONFIRMED: filtered.filter(hasConfirmedSeats).length,
       DIRECT: filtered.filter((r) => !isChange(r)).length,
       CHANGE: filtered.filter(isChange).length,
+      MORE: moreJourneys.length,
     }),
-    [filtered]
+    [filtered, moreJourneys]
   );
 
   const shown = useMemo(() => {
@@ -418,7 +467,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       }`}
     >
       {id === 'CONFIRMED' && <Check className="w-4 h-4" aria-hidden="true" />}
-      {label} · {isSearching ? '…' : counts[id]}
+      {label} · {isSearching || (id === 'MORE' && moreLoading) ? '…' : counts[id]}
     </button>
   );
 
@@ -597,7 +646,8 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           {segBtn('BEST', 'Best options')}
           {segBtn('CONFIRMED', 'Confirmed')}
           {segBtn('DIRECT', 'Direct')}
-          {segBtn('CHANGE', '1 change')}
+          {filters.maxLegs !== 1 && segBtn('CHANGE', '1 change')}
+          {filters.maxLegs >= 3 && segBtn('MORE', `Up to ${filters.maxLegs} trains`)}
         </div>
         <div className="flex gap-2">
           <label className="flex-1 md:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
@@ -617,8 +667,31 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       </div>
 
       {/* 6. Results list */}
+      {!isSearching && !searchError && view !== 'MORE' && routes.length > 0 && (
+        <MoreChangesHint
+          maxLegs={filters.maxLegs}
+          noConfirmed={counts.CONFIRMED === 0}
+          loading={moreLoading}
+          count={moreJourneys.length}
+          onTry={() => {
+            setFilters((f) => ({ ...f, maxLegs: 5 }));
+            setView('MORE');
+          }}
+          onView={() => setView('MORE')}
+        />
+      )}
       <div className="space-y-4" aria-busy={isSearching}>
-        {isSearching ? (
+        {view === 'MORE' && !isSearching ? (
+          <MoreChangesList
+            loading={moreLoading}
+            error={more?.error}
+            journeys={moreJourneys}
+            expandedId={expandedId}
+            onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
+            onRetry={() => setMore(null)}
+            handlers={handlers}
+          />
+        ) : isSearching ? (
           <>
             <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 sm:px-5 py-3.5 space-y-2.5">
               <p className="text-[13px] font-medium text-[var(--rw-text)]" role="status">
@@ -706,7 +779,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       </div>
 
       <footer className="mt-10 pt-4 border-t border-[var(--rw-border)] flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--rw-muted)]">
-        <span>Availability and fares come from live railway data and can change. Always confirm on the official IRCTC site before booking.</span>
+        <span>
+          Availability and fares come from live railway data and can change. Always confirm on the official IRCTC site before booking. {CHANCE_NOTE}
+        </span>
       </footer>
 
       <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
@@ -719,3 +794,130 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   );
 };
 
+
+/** Shown above the normal results: a nudge when nothing is confirmed, or a count of the extra journeys. */
+const MoreChangesHint: React.FC<{
+  maxLegs: number;
+  noConfirmed: boolean;
+  loading: boolean;
+  count: number;
+  onTry: () => void;
+  onView: () => void;
+}> = ({ maxLegs, noConfirmed, loading, count, onTry, onView }) => {
+  if (maxLegs < 3) {
+    if (!noConfirmed) return null;
+    return (
+      <div className="mb-4 rounded-2xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+        <Route className="w-5 h-5 shrink-0 text-[var(--rw-amber)]" aria-hidden="true" />
+        <p className="flex-1 text-[14px] text-[var(--rw-text)]">
+          <b>No confirmed seats with a direct train or one change.</b> We can look for journeys with up to 5 trains where every train has a confirmed seat.
+        </p>
+        <button type="button" onClick={onTry} className="rw-btn-primary shrink-0 h-10 px-4 rounded-xl text-[14px] font-semibold">
+          Find confirmed journeys
+        </button>
+      </div>
+    );
+  }
+  if (!loading && count === 0) return null;
+  return (
+    <div className="mb-4 rounded-2xl border border-[var(--rw-green-border)] bg-[var(--rw-green-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+      <Route className="w-5 h-5 shrink-0 text-[var(--rw-green)]" aria-hidden="true" />
+      <p className="flex-1 text-[14px] text-[var(--rw-text)]" role="status">
+        {loading ? (
+          'Checking more towns and changes along the way for journeys where every train has a confirmed seat…'
+        ) : (
+          <>
+            <b>
+              {count} more confirmed {count === 1 ? 'journey' : 'journeys'}
+            </b>{' '}
+            found by checking more towns and changes along the way. Every train has a confirmed seat right now.
+          </>
+        )}
+      </p>
+      {!loading && (
+        <button type="button" onClick={onView} className="rw-btn-secondary shrink-0 h-10 px-4 rounded-xl text-[14px] font-semibold">
+          See them
+        </button>
+      )}
+    </div>
+  );
+};
+
+/** The "2+ changes" tab: train-only journeys of 3 to 5 trains, every train confirmed. */
+const MoreChangesList: React.FC<{
+  loading: boolean;
+  error?: string;
+  journeys: TrainBusJourney[];
+  expandedId: string | null;
+  onToggle: (id: string) => void;
+  onRetry: () => void;
+  handlers: Omit<ResultCardHandlers, 'onOpenExportShare'>;
+}> = ({ loading, error, journeys, expandedId, onToggle, onRetry, handlers }) => {
+  const [visible, setVisible] = useState(10);
+  if (loading) {
+    return (
+      <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 sm:px-5 py-3.5 space-y-2.5">
+        <p className="text-[13px] font-medium text-[var(--rw-text)]" role="status">
+          Checking live seats on trains through towns along the way. This can take up to a minute.
+        </p>
+        <div className="m-track" aria-hidden="true">
+          <div className="m-track-runner">
+            <span className="m-track-train">
+              <TrainFront className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
+        <AlertCircle className="w-7 h-7 mx-auto text-[var(--rw-red)]" aria-hidden="true" />
+        <h2 className="mt-2 text-[17px] font-semibold text-[var(--rw-text)]">We couldn't finish this search</h2>
+        <p className="mt-1 text-[14px] text-[var(--rw-muted)]">{error}</p>
+        <button type="button" onClick={onRetry} className="mt-4 rw-btn-primary">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (journeys.length === 0) {
+    return (
+      <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
+        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No more confirmed journeys found</h2>
+        <p className="mt-1 text-[14px] text-[var(--rw-muted)]">
+          We couldn't find a chain of trains where every train has a confirmed seat. Try another date above, or Train + Bus.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {journeys.slice(0, visible).map((j, idx) => (
+        <div key={j.id} className="m-rise" style={{ '--i': Math.min(idx % 10, 8) } as React.CSSProperties}>
+          <MixedResultCard
+            journey={j}
+            mode="trains"
+            expanded={expandedId === j.id}
+            onToggleDetails={() => onToggle(j.id)}
+            onOpenSchedule={handlers.onOpenSchedule}
+            onOpenCoachLayout={handlers.onOpenCoachLayout}
+            onOpenFareBreakdown={handlers.onOpenFareBreakdown}
+            onOpenWatchdog={handlers.onOpenWatchdog}
+          />
+        </div>
+      ))}
+      {visible < journeys.length && (
+        <div className="flex flex-col items-center gap-1.5 pt-2">
+          <button type="button" onClick={() => setVisible((v) => v + 10)} className="rw-btn-secondary h-10 px-6 rounded-xl text-[14px] font-semibold">
+            Show more options
+          </button>
+          <span className="text-[12px] text-[var(--rw-muted)]">
+            Showing {Math.min(visible, journeys.length)} of {journeys.length}
+          </span>
+        </div>
+      )}
+    </>
+  );
+};

@@ -30,6 +30,11 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 - **Alternate Boarding Point Discovery**: Uncovers confirmed berths available from earlier origin stations with designated passenger boarding downstream.
 - **5-Day Matrix Strip**: Visual quick-picker for adjacent travel dates and quota availability (`GN`, `TQ`, `LD`, `SS`).
 
+### 🔁 More changes when trains are full
+- **Max trains filter** (quick filters and the All filters panel): 1 = direct only, 2 = the normal search, 3 to 5 also searches longer chains of trains through towns along the way.
+- Longer chains are shown only when **every train has a confirmed seat** right now, with at least an hour to change trains. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
+- **Waitlist chance**: waitlisted classes show ConfirmTkt's own estimate (for example "78% chance"), passed through as-is. We never compute or invent one.
+
 ### 🚌 Train + Bus journeys
 - **Mixed routes in any order, up to 5 legs**: train then bus, bus then train, or longer chains like bus → train → bus. A label-setting search over towns along the way keeps only journeys that are not beaten on both departure and arrival.
 - **Reach anyhow (urgent travel)**: uses only trains with a confirmed seat right now, sorts by earliest arrival, and gives every bus leg up to 3 backup buses that still make the connection.

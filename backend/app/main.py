@@ -600,7 +600,7 @@ async def train_bus_search(
     to_stn: str = Query(..., alias="to", description="Destination station code"),
     date: str = Query(..., description="Journey date"),
     quota: str = Query("GN", description="Quota code for the train legs"),
-    mode: str = Query("mixed", description="'mixed' (at least one train and one bus) or 'emergency' (any mix, confirmed train seats only)"),
+    mode: str = Query("mixed", description="'mixed' (at least one train and one bus), 'emergency' (any mix, confirmed train seats only) or 'trains' (trains only, every leg confirmed)"),
     max_legs: int = Query(5, ge=2, le=5, description="Most legs in one journey (2 to 5)"),
 ):
     """
@@ -615,7 +615,7 @@ async def train_bus_search(
     date_err = journey_date_error(norm_date)
     if date_err:
         return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
-    mode = "emergency" if mode.lower() == "emergency" else "mixed"
+    mode = mode.lower() if mode.lower() in ("emergency", "trains") else "mixed"
     cache_key = f"trainbus:{mode}:{max_legs}:{src}:{dst}:{norm_date}:{quota.upper()}"
     cached = await search_cache.get(cache_key)
     if cached:

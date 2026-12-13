@@ -7,7 +7,7 @@ import { StationInput } from '../StationInput';
 import { CalendarPopover } from '../ui/CalendarPopover';
 import { MixedResultCard } from './MixedResultCard';
 import type { ResultCardHandlers } from './ResultCard';
-import { formatDayMonth, formatLongDate, parseIso, prettyStation, shortDate, timeAgo, toIso, weekday } from './resultUtils';
+import { formatDayMonth, formatLongDate, parseIso, prettyStation, shortDate, timeAgo, toIso, weekday, CHANCE_NOTE } from './resultUtils';
 
 /**
  * Results for train + bus and "Reach anyhow" searches, laid out like the train results
@@ -537,7 +537,7 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
         </div>
 
         <footer className="mt-10 pt-4 border-t border-[var(--rw-border)] text-[12px] text-[var(--rw-muted)] space-y-1">
-          <p>Train seats and fares come from live railway data and can change. Always confirm on the official IRCTC site before booking.</p>
+          <p>Train seats and fares come from live railway data and can change. Always confirm on the official IRCTC site before booking. {CHANCE_NOTE}</p>
           <p>
             Bus times come from timetables that state transport corporations publish, collected by the open{' '}
             <a href={result?.source?.url || 'https://github.com/reclaimchennai/India_GTFS'} target="_blank" rel="noopener noreferrer" className="text-[var(--rw-primary)] hover:underline">

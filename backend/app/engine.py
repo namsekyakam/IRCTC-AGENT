@@ -798,6 +798,12 @@ class PublicSearchEngine:
                         for cls, cinfo in l.availability.items()
                         if cinfo.get("raw_status")
                     },
+                    # ConfirmTkt's own estimate for waitlisted classes, e.g. "78% Chance".
+                    "chances": {
+                        cls: cinfo["prediction"]
+                        for cls, cinfo in l.availability.items()
+                        if cinfo.get("prediction") and cinfo.get("is_waitlist")
+                    },
                     "fares": l.fares_by_class
                 }
                 for l in it.legs

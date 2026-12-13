@@ -14,6 +14,9 @@ export interface ResultFilters {
   hub: string;
   maxFare: number; // 0 = any
   trainText: string;
+  /** Most trains in one journey. 1 = direct only, 2 = the normal search, 3 to 5 add
+   * journeys with more changes where every train has a confirmed seat. */
+  maxLegs: number;
 }
 
 export const DEFAULT_FILTERS: ResultFilters = {
@@ -28,6 +31,7 @@ export const DEFAULT_FILTERS: ResultFilters = {
   hub: 'ALL',
   maxFare: 0,
   trainText: '',
+  maxLegs: 2,
 };
 
 export function countActiveFilters(f: ResultFilters, baseClass: string): number {
@@ -43,8 +47,17 @@ export function countActiveFilters(f: ResultFilters, baseClass: string): number 
   if (f.hub !== 'ALL') n++;
   if (f.maxFare) n++;
   if (f.trainText.trim()) n++;
+  if (f.maxLegs !== 2) n++;
   return n;
 }
+
+export const LEG_OPTIONS = [
+  { n: 1, label: 'Direct only' },
+  { n: 2, label: 'Up to 2 trains' },
+  { n: 3, label: '3 trains' },
+  { n: 4, label: '4 trains' },
+  { n: 5, label: '5 trains' },
+];
 
 export const TRAIN_CATEGORIES = [
   { id: 'ALL', label: 'All trains' },
@@ -140,6 +153,29 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
                 </button>
               ))}
             </div>
+          </Group>
+
+          <Group title="Most trains in one journey">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Most trains in one journey">
+              {LEG_OPTIONS.map((o) => (
+                <button
+                  key={o.n}
+                  type="button"
+                  aria-pressed={draft.maxLegs === o.n}
+                  onClick={() => set('maxLegs', o.n)}
+                  className={`h-9 px-3 rounded-full border text-[13px] ${
+                    draft.maxLegs === o.n
+                      ? 'border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] font-semibold'
+                      : 'border-[var(--rw-border)] text-[var(--rw-text)]'
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[12px] text-[var(--rw-muted)] mt-1.5">
+              3 or more trains: we also look for journeys with more changes, and only show them when every train has a confirmed seat.
+            </p>
           </Group>
 
           <Group title="Class">

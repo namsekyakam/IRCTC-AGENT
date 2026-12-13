@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRightLeft, Bell, Bus, CalendarPlus, Check, ChevronD
 import type { TrainBusBusLeg, TrainBusChange, TrainBusJourney, TrainBusLeg, TrainBusMode, TrainBusTrainLeg } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
-import { CLASS_NAMES, SEAT_KIND_WORD, classifySeat, dayDiff, dayOffsetLabel, prettyStation, shortDate, shortSeatStatus } from './resultUtils';
+import { CLASS_NAMES, SEAT_KIND_WORD, classifySeat, dayDiff, dayOffsetLabel, prettyStation, shortDate, shortSeatStatus, shortChance } from './resultUtils';
 import type { SeatKind } from './resultUtils';
 import type { ResultCardHandlers } from './ResultCard';
 import { haptic } from '../../utils/haptics';
@@ -93,7 +93,7 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
   const legCode = (l: TrainBusLeg, end: boolean) => (l.mode === 'train' ? (end ? l.to : l.from) : (end ? l.to_city : l.from_city));
 
   const changeTowns = j.changes.map((c) => prettyStation(c.city || c.name));
-  const title = multi ? `${j.legs.length} legs via ${changeTowns.join(', ')}` : first.mode === 'train' ? `${first.train_name} · ${first.train_no}` : `${first.operator} bus`;
+  const title = multi ? `${j.legs.length} ${j.has_bus ? 'legs' : 'trains'} via ${changeTowns.join(', ')}` : first.mode === 'train' ? `${first.train_name} · ${first.train_no}` : `${first.operator} bus`;
   const typeLabel =
     j.change_count === 0
       ? { text: first.mode === 'train' ? 'DIRECT TRAIN' : 'DIRECT BUS', cls: 'bg-[var(--rw-green-soft)] text-[var(--rw-green)]' }
@@ -166,13 +166,14 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
         {entries.map(([cls, status]) => {
           const kind = classifySeat(status);
           const fare = l.fares?.[cls];
+          const chance = kind === 'waitlist' ? shortChance(l.chances?.[cls]) : null;
           return (
             <a
               key={cls}
               href={l.booking_link.replace(/class=[^&]*/, `class=${cls}`)}
               target="_blank"
               rel="noopener noreferrer"
-              title={`${CLASS_NAMES[cls] || cls}: ${status}. Open on IRCTC`}
+              title={`${CLASS_NAMES[cls] || cls}: ${status}${chance ? `, ${chance} to confirm (ConfirmTkt estimate)` : ''}. Open on IRCTC`}
               className={`relative shrink-0 w-[128px] sm:w-auto rounded-xl border px-3 py-2 text-left transition hover:border-[var(--rw-primary)] hover:shadow-[0_4px_14px_rgba(20,30,60,0.10)] ${TILE_BOX[kind]}`}
             >
               <span className="flex items-baseline justify-between gap-2">
@@ -183,7 +184,11 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
                 {kind === 'available' && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                 {shortSeatStatus(status)}
               </span>
-              <span className="block mt-0.5 text-[11px] text-[var(--rw-muted)] truncate">{CLASS_NAMES[cls] || SEAT_KIND_WORD[kind]}</span>
+              {chance ? (
+                <span className="block mt-0.5 text-[11px] font-semibold text-[var(--rw-text)] truncate">{chance}</span>
+              ) : (
+                <span className="block mt-0.5 text-[11px] text-[var(--rw-muted)] truncate">{CLASS_NAMES[cls] || SEAT_KIND_WORD[kind]}</span>
+              )}
               <span className="sr-only"> (opens IRCTC in a new tab)</span>
             </a>
           );
@@ -437,10 +442,10 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
             <div className="rounded-xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] p-3.5 text-[13px] text-[var(--rw-text)] flex gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--rw-amber)]" aria-hidden="true" />
               <p>
-                Each leg is a separate ticket. Trains and buses don't wait for each other, so if one runs late you may miss the next.
+                Each leg is a separate ticket. {j.has_bus ? "Trains and buses don't wait for each other" : "Trains don't wait for each other"}, so if one runs late you may miss the next.
                 {j.train_legs > 1 && ' Book back-to-back trains as a connecting journey on IRCTC so you can claim a refund if a late train makes you miss the next one.'}
                 {j.has_bus && ' Bus seats are not shown live: book the bus or reach the bus stand early.'}
-                {mode === 'emergency' && ' Train seats were confirmed when you searched and can sell out, so book the trains first.'}
+                {mode !== 'mixed' && ' Train seats were confirmed when you searched and can sell out, so book the trains first.'}
               </p>
             </div>
           )}
@@ -451,7 +456,7 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
             </React.Fragment>
           ))}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <p className="text-[12px] text-[var(--rw-muted)]">Seats shown are not a booking. Confirm on IRCTC and with the bus operator before you travel.</p>
+            <p className="text-[12px] text-[var(--rw-muted)]">Seats shown are not a booking. Confirm on IRCTC{j.has_bus ? ' and with the bus operator' : ''} before you travel.</p>
             <button type="button" className="rw-btn-ghost whitespace-nowrap" onClick={addToCalendar} title="Save this journey to your calendar">
               <CalendarPlus className="w-4 h-4" aria-hidden="true" /> Add to calendar
             </button>

@@ -18,6 +18,7 @@ import {
   legDep,
   stationText,
   toIso,
+  shortChance,
 } from './resultUtils';
 import type { SeatKind } from './resultUtils';
 import { haptic } from '../../utils/haptics';
@@ -152,6 +153,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
             const kind = classifySeat(status);
             const fare = leg.fares?.[cls];
             const mine = cls === searchedClass;
+            const chance = kind === 'waitlist' ? shortChance(leg.chances?.[cls]) : null;
             const body = (
               <>
                 <span className="flex items-baseline justify-between gap-2">
@@ -162,13 +164,17 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                   {kind === 'available' && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                   {shortSeatStatus(status)}
                 </span>
-                <span className="block mt-0.5 text-[11px] text-[var(--rw-muted)] truncate">{mine ? 'Your class' : CLASS_NAMES[cls] || SEAT_KIND_WORD[kind]}</span>
+                {chance ? (
+                  <span className="block mt-0.5 text-[11px] font-semibold text-[var(--rw-text)] truncate">{chance}</span>
+                ) : (
+                  <span className="block mt-0.5 text-[11px] text-[var(--rw-muted)] truncate">{mine ? 'Your class' : CLASS_NAMES[cls] || SEAT_KIND_WORD[kind]}</span>
+                )}
               </>
             );
             const cls_ = `relative shrink-0 w-[128px] sm:w-auto rounded-xl border px-3 py-2 text-left transition ${TILE_BOX[kind]} ${
               mine ? 'ring-2 ring-[var(--rw-primary)]' : ''
             }`;
-            const title = `${CLASS_NAMES[cls] || cls}: ${status || 'Not available'}`;
+            const title = `${CLASS_NAMES[cls] || cls}: ${status || 'Not available'}${chance ? `, ${chance} to confirm (ConfirmTkt estimate)` : ''}`;
             return leg.dep_date ? (
               <a
                 key={cls}

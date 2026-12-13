@@ -102,12 +102,21 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
 }) => (
   <header className={variant === 'hero' ? 'rw-nav-hero relative z-20 no-print' : 'bg-[var(--rw-card)] border-b border-[var(--rw-border)] no-print'}>
     <div className="max-w-[1180px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-3 sm:gap-6">
-      <button type="button" onClick={onHome} className="flex items-center gap-2.5 shrink-0" title="Go to home">
-        <img src="/favicon.svg" alt="" className="w-9 h-9 rounded-xl" />
-        <span className="hidden sm:flex flex-col text-left leading-tight">
-          <span className="rw-brand-title text-[17px] font-bold text-[var(--rw-text)]">IRCTC Agent</span>
-          <span className="rw-brand-sub text-[11px] text-[var(--rw-muted)]">Journey workspace</span>
-        </span>
+      <button type="button" onClick={onHome} className="flex items-center shrink-0" title="Go to home" aria-label="IRCTC Agent, go to home">
+        {variant === 'hero' ? (
+          <>
+            <img src="/logo-mark-light.png" alt="" className="h-9 w-auto sm:hidden" />
+            <img src="/logo-full-light.png" alt="" className="hidden sm:block h-12 w-auto" />
+          </>
+        ) : (
+          <>
+            {/* Dark navy logo on light themes, white version on the dark theme */}
+            <img src="/logo-mark.png" alt="" className="h-9 w-auto sm:hidden dark:hidden" />
+            <img src="/logo-mark-light.png" alt="" className="h-9 w-auto hidden dark:block dark:sm:hidden" />
+            <img src="/logo-full.png" alt="" className="hidden sm:block dark:sm:hidden h-12 w-auto" />
+            <img src="/logo-full-light.png" alt="" className="hidden dark:sm:block h-12 w-auto" />
+          </>
+        )}
       </button>
 
       {variant === 'hero' ? (

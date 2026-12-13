@@ -9,6 +9,11 @@ import {
   Moon,
   Menu,
   Clock as ClockIcon,
+  TrainFront,
+  Shuffle,
+  Ticket,
+  MapPinned,
+  Bot,
 } from 'lucide-react';
 import { StationInput } from './components/StationInput';
 import { HeroSection } from './components/HeroSection';
@@ -640,7 +645,7 @@ const MainApp: React.FC = () => {
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
       <div
-        className={`rw ${showHome ? 'rw-warm' : ''} ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
+        className={`rw ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
       >
         {showWorkspace ? (
           <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
@@ -701,7 +706,14 @@ const MainApp: React.FC = () => {
               setTravelClass={setSearchClass}
               onSubmit={handleSearchSubmit}
               isSearching={isSearching}
-              nav={<WorkspaceNav {...navProps} variant="hero" activeLabel="Explore" onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />}
+              nav={<WorkspaceNav {...navProps} variant="hero" activeLabel="Trains" onSearch={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />}
+              tabs={[
+                { label: 'Trains', icon: TrainFront, active: true },
+                { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
+                { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
+                { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
+                { label: 'AI agent', icon: Bot, onClick: () => setActiveMode('AGENT') },
+              ]}
             />
           )}
           {hasSearched ? (

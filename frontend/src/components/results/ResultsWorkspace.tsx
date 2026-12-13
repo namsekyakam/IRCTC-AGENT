@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, SlidersHorizontal, X, RefreshCw, AlertCircle, ChevronDown, Check } from 'lucide-react';
+import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check } from 'lucide-react';
 import type { MultiDateItem, RouteItinerary, StationItem } from '../../types';
 import { getMultiDateAvailability, searchStations } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
@@ -8,6 +8,7 @@ import { formatDisplayTime } from '../../utils/time';
 import { ResultCard } from './ResultCard';
 import type { ResultCardHandlers } from './ResultCard';
 import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
+import { QuickFilters } from './QuickFilters';
 import type { ResultFilters } from './FiltersPanel';
 import {
   classLabel,
@@ -431,12 +432,23 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     </span>
   );
 
+  const classesInResults = useMemo(() => {
+    const order = ['1A', '2A', '3A', '3E', 'SL', 'CC', 'EC', '2S'];
+    const found = new Set<string>();
+    routes.forEach((r) => r.legs.forEach((l) => Object.keys(l.seats || {}).forEach((c) => found.add(c))));
+    return order.filter((c) => found.has(c));
+  }, [routes]);
   return (
-    <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7" style={{ paddingBottom: compareItems.length >= 2 ? 300 : 40 }}>
-      {/* 2. Journey summary strip */}
+    <>
+    {/* 2. Journey summary on a coloured band (modify-search bar) */}
+    <div
+      className="no-print"
+      style={{ background: 'linear-gradient(180deg, #0e1e54 0%, color-mix(in srgb, var(--rw-primary) 55%, #0e1e54) 100%)' }}
+    >
+      <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-4 pb-5 sm:pt-5 sm:pb-6">
       <section
         aria-label="Your search"
-        className={`${editOpen ? '' : 'sticky top-2'} z-30 rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] shadow-[0_2px_10px_rgba(27,41,66,0.05)] px-4 sm:px-6 py-3 sm:py-4`}
+        className="z-30 rounded-[18px] border border-white/20 bg-[var(--rw-card)] shadow-[0_8px_24px_rgba(5,12,40,0.25)] px-4 sm:px-6 py-3 sm:py-4"
       >
         {/* Mobile: compact two-line summary */}
         <button
@@ -488,13 +500,17 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           {summaryField({ label: "Quota", className: "flex-[1_1_110px]", children: <>
             {quotaName}
           </> })}
-          <span className="rw-btn-secondary shrink-0 h-11 pl-4 pr-3 rounded-xl text-[14px] font-semibold ml-auto inline-flex items-center gap-1.5">
-            {editOpen ? 'Close' : 'Edit'}
+          <span className="shrink-0 h-11 px-6 rounded-full text-white text-[14px] font-bold uppercase tracking-wide ml-auto inline-flex items-center gap-1.5 shadow-md" style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}>
+            {editOpen ? 'Close' : 'Modify search'}
             <ChevronDown className={`w-5 h-5 transition-transform ${editOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </span>
         </button>
         {editOpen && <div className="mt-4 pt-4 border-t border-[var(--rw-border)]">{editPanel}</div>}
       </section>
+      </div>
+    </div>
+
+    <div className="max-w-[1180px] mx-auto px-4 sm:px-6" style={{ paddingBottom: compareItems.length >= 2 ? 300 : 40 }}>
 
       {/* 3. Heading and data freshness */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-7 sm:mt-8 mb-4">
@@ -539,8 +555,22 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         />
       )}
 
+      <div className="mt-5 mb-3">
+        <QuickFilters
+          value={filters}
+          onChange={setFilters}
+          onMore={() => setFiltersOpen(true)}
+          onReset={() => {
+            setFilters({ ...DEFAULT_FILTERS, travelClass: searchClass });
+            setView('BEST');
+          }}
+          activeCount={activeFilterCount}
+          classes={classesInResults}
+        />
+      </div>
+      <div>
       {/* 5. Route controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-5 mb-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
         <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Route type">
           {segBtn('BEST', 'Best options')}
           {segBtn('CONFIRMED', 'Confirmed')}
@@ -548,21 +578,6 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           {segBtn('CHANGE', '1 change')}
         </div>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen(true)}
-            aria-haspopup="dialog"
-            className="rw-btn-secondary h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 shrink-0"
-          >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            Filters
-            {activeFilterCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[var(--rw-primary)] text-white text-[11px]">
-                {activeFilterCount}
-                <span className="sr-only"> active</span>
-              </span>
-            )}
-          </button>
           <label className="flex-1 md:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
             <span className="text-[13px] text-[var(--rw-muted)] shrink-0">Sort by</span>
             <select
@@ -652,6 +667,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           </>
         )}
       </div>
+      </div>
 
       <footer className="mt-10 pt-4 border-t border-[var(--rw-border)] flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--rw-muted)]">
         <span>
@@ -667,6 +683,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         <CompareTray items={compareItems} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClear={() => setCompareIds([])} />
       )}
     </div>
+    </>
   );
 };
 

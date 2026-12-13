@@ -1,21 +1,32 @@
-import React from 'react';
-import { ArrowRightLeft, Search, Train, Zap, ShieldCheck, CalendarDays, Armchair, Tag } from 'lucide-react';
+import React, { useRef } from 'react';
+import { ArrowRightLeft, ChevronDown, ShieldCheck, Train, Zap } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { StationInput } from './StationInput';
 import { IRCTC_QUOTAS } from '../constants';
 import type { StationItem } from '../types';
 import { localIsoDate } from '../utils/time';
-
+import { parseIso } from './results/resultUtils';
 
 const CLASS_OPTIONS: [string, string][] = [
   ['ALL', 'All classes'],
-  ['1A', 'AC First Class (1A)'],
-  ['2A', 'AC 2 Tier (2A)'],
-  ['3A', 'AC 3 Tier (3A)'],
-  ['3E', 'AC 3 Economy (3E)'],
-  ['SL', 'Sleeper (SL)'],
-  ['CC', 'AC Chair Car (CC)'],
-  ['2S', 'Second Sitting (2S)'],
+  ['1A', 'AC First Class'],
+  ['2A', 'AC 2 Tier'],
+  ['3A', 'AC 3 Tier'],
+  ['3E', 'AC 3 Economy'],
+  ['SL', 'Sleeper'],
+  ['CC', 'AC Chair Car'],
+  ['2S', 'Second Sitting'],
 ];
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export interface HeroTab {
+  label: string;
+  icon: LucideIcon;
+  onClick?: () => void;
+  active?: boolean;
+}
 
 interface HeroSectionProps {
   fromStation: StationItem | null;
@@ -33,16 +44,29 @@ interface HeroSectionProps {
   isSearching: boolean;
   /** Navigation bar rendered on top of the photo. */
   nav?: React.ReactNode;
+  /** Product tabs shown along the top of the search card. */
+  tabs?: HeroTab[];
 }
 
-const fieldCls =
-  'w-full h-12 pl-10 pr-3 rounded-xl border border-[var(--rw-border)] bg-white/95 dark:bg-[var(--rw-card)] text-[15px] font-medium text-[var(--rw-text)] focus:outline-none focus:ring-2 focus:ring-[var(--rw-primary)]';
-
-const FieldIcon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="pointer-events-none absolute left-3.5 bottom-3.5 text-[var(--rw-muted)]" aria-hidden="true">
+/** One tall cell of the search box: small label, big value, helper line. */
+const Cell: React.FC<{ label: string; value: string; sub: string; className?: string; children?: React.ReactNode }> = ({
+  label,
+  value,
+  sub,
+  className = '',
+  children,
+}) => (
+  <div className={`relative px-4 sm:px-5 py-3.5 hover:bg-[var(--rw-primary-soft)] transition-colors ${className}`}>
+    <span className="flex items-center gap-1 text-[13px] text-[var(--rw-muted)]">
+      {label} <ChevronDown className="w-3.5 h-3.5 text-[var(--rw-primary)]" aria-hidden="true" />
+    </span>
+    <span className="block text-[24px] sm:text-[28px] font-extrabold leading-tight tracking-tight text-[var(--rw-text)] truncate">{value}</span>
+    <span className="block text-[13px] text-[var(--rw-muted)] truncate">{sub}</span>
     {children}
-  </span>
+  </div>
 );
+
+const overlayInput = 'absolute inset-0 w-full h-full opacity-0 cursor-pointer';
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   fromStation,
@@ -59,120 +83,143 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onSubmit,
   isSearching,
   nav,
+  tabs = [],
 }) => {
-  const searchCard = (
-    <form
-      onSubmit={onSubmit}
-      aria-label="Search trains"
-      className="rounded-[22px] border border-white/60 dark:border-[var(--rw-border)] bg-white/80 dark:bg-[var(--rw-card)]/95 backdrop-blur-md shadow-[0_18px_50px_rgba(20,16,10,0.25)] p-4 sm:p-5 space-y-3"
-    >
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-2.5 md:gap-3 items-end">
-        <StationInput label="From" value={fromStation} onChange={setFromStation} placeholder="Station, city or code" size="lg" />
-        <div className="flex items-center justify-center -my-1 md:my-0 md:pb-1">
-          <button
-            type="button"
-            onClick={handleSwap}
-            title="Swap origin and destination"
-            aria-label="Swap origin and destination"
-            className="w-11 h-11 rounded-full border border-[var(--rw-border)] bg-white dark:bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-sm flex items-center justify-center hover:border-[var(--rw-primary)] transition"
-          >
-            <ArrowRightLeft className="w-4 h-4 rotate-90 md:rotate-0" />
-          </button>
-        </div>
-        <StationInput label="To" value={toStation} onChange={setToStation} placeholder="Station, city or code" size="lg" />
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-[1fr_1fr_1fr_1.1fr] gap-2.5 md:gap-3">
-        <label className="relative col-span-2 md:col-span-1 block">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Date</span>
-          <FieldIcon>
-            <CalendarDays className="w-4 h-4" />
-          </FieldIcon>
-          <input type="date" value={journeyDate} min={localIsoDate()} onChange={(e) => setJourneyDate(e.target.value)} className={fieldCls} />
-        </label>
-        <label className="relative block">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Class</span>
-          <FieldIcon>
-            <Armchair className="w-4 h-4" />
-          </FieldIcon>
-          <select value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={fieldCls}>
-            {CLASS_OPTIONS.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="relative block">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--rw-muted)] mb-1.5">Quota</span>
-          <FieldIcon>
-            <Tag className="w-4 h-4" />
-          </FieldIcon>
-          <select value={quota} onChange={(e) => setQuota(e.target.value)} className={fieldCls}>
-            {IRCTC_QUOTAS.map((q) => (
-              <option key={q.code} value={q.code}>
-                {q.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="col-span-2 md:col-span-1 flex items-end">
-          <button
-            type="submit"
-            disabled={isSearching}
-            className="w-full h-12 rounded-xl bg-[var(--rw-primary)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-md hover:opacity-95 disabled:opacity-60"
-          >
-            <Search className="w-4 h-4" aria-hidden="true" />
-            {isSearching ? 'Searching…' : 'Find trains'}
-          </button>
-        </div>
-      </div>
-    </form>
-  );
+  const dateRef = useRef<HTMLInputElement>(null);
+  const d = parseIso(journeyDate);
+  const dateValue = d ? `${d.getDate()} ${MONTHS[d.getMonth()]}'${String(d.getFullYear()).slice(2)}` : 'Pick a date';
+  const dateSub = d ? DAYS[d.getDay()] : '';
+  const classLabel = CLASS_OPTIONS.find(([v]) => v === travelClass)?.[1] || travelClass;
+  const quotaItem = IRCTC_QUOTAS.find((q) => q.code === quota);
+  const quotaName = quotaItem?.label.replace(/\s*\(.*\)$/, '') || quota;
 
   return (
-    <section className="w-full no-print px-3 sm:px-6 pt-3 sm:pt-5">
-      {/* Framed cinematic hero */}
-      <div className="relative max-w-[1400px] mx-auto rounded-[22px] sm:rounded-[30px] overflow-hidden shadow-[0_24px_60px_rgba(60,40,20,0.18)]">
+    <section className="w-full no-print">
+      {/* Photo band with the navigation */}
+      <div className="relative h-[300px] sm:h-[340px] overflow-hidden">
         <img
           src="/hero-train.jpg"
-          alt="An Indian passenger train crossing a steel bridge over a river valley in warm evening light"
-          className="absolute inset-0 w-full h-full object-cover object-[65%_center]"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
           fetchPriority="high"
         />
-        {/* Warm gradient so text stays legible */}
         <div
           className="absolute inset-0"
           aria-hidden="true"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(25,16,8,0.55) 0%, rgba(25,16,8,0.08) 28%, rgba(25,16,8,0.12) 55%, rgba(25,16,8,0.55) 100%), linear-gradient(90deg, rgba(40,22,8,0.55) 0%, rgba(40,22,8,0) 60%)',
-          }}
+          style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
         />
-
-        <div className="relative flex flex-col min-h-[440px] sm:min-h-[560px] lg:min-h-[640px]">
-          {nav}
-          <div className="flex-1 flex flex-col justify-center px-5 sm:px-12 lg:px-16 pb-6 md:pb-44 lg:pb-48">
-            <h1 className="text-[36px] sm:text-[52px] lg:text-[64px] font-bold tracking-tight text-white leading-[1.04] max-w-[16ch] drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)]">
-              Find your way across India.
-            </h1>
-            <p className="mt-3 sm:mt-4 text-[16px] sm:text-[20px] text-white/92 max-w-xl drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)]">
-              Smarter routes. Better chances. Calmer journeys.
-            </p>
-          </div>
-
-          {/* Desktop/tablet: search card sits on the lower edge of the photo */}
-          <div className="hidden md:block absolute inset-x-0 bottom-0 px-8 lg:px-16 pb-8 lg:pb-10">
-            <div className="max-w-[1040px] mx-auto">{searchCard}</div>
-          </div>
+        <div className="relative">{nav}</div>
+        <div className="relative max-w-[1180px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8">
+          <h1 className="text-[26px] sm:text-[36px] font-extrabold tracking-tight text-white leading-tight">Book smarter train journeys</h1>
+          <p className="mt-1 text-[15px] sm:text-[17px] text-white/85">Live seats, same-train splits and alternate routes, all in one search.</p>
         </div>
       </div>
 
-      {/* Phones: search card in normal flow so the photo never covers it */}
-      <div className="md:hidden relative z-10 -mt-6 px-1">{searchCard}</div>
+      {/* Search card overlapping the band */}
+      <div className="relative z-10 max-w-[1180px] mx-auto px-3 sm:px-6 -mt-[120px] sm:-mt-[130px]">
+        <form
+          onSubmit={onSubmit}
+          aria-label="Search trains"
+          className="relative rounded-[20px] bg-[var(--rw-card)] shadow-[0_16px_48px_rgba(10,20,52,0.22)] pb-10 sm:pb-12"
+        >
+          {tabs.length > 0 && (
+            <nav aria-label="Services" className="flex justify-start sm:justify-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar px-3 sm:px-6 pt-3 border-b border-[var(--rw-border)]">
+              {tabs.map(({ label, icon: Icon, onClick, active }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onClick}
+                  aria-current={active ? 'page' : undefined}
+                  className={`shrink-0 flex flex-col items-center gap-1 px-3 sm:px-5 pt-1.5 pb-2.5 border-b-[3px] text-[12px] sm:text-[13px] transition-colors ${
+                    active
+                      ? 'border-[var(--rw-primary)] text-[var(--rw-primary)] font-bold'
+                      : 'border-transparent text-[var(--rw-muted)] hover:text-[var(--rw-text)]'
+                  }`}
+                >
+                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+
+          <div className="px-3 sm:px-6 pt-4 sm:pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[13px]">
+              <span className="font-semibold text-[var(--rw-text)]">Train ticket search</span>
+              <span className="text-[var(--rw-muted)]">Live availability from Indian Railways data</span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1.25fr_1fr_1fr_1fr] rounded-2xl border border-[var(--rw-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--rw-border)]">
+              <div className="relative">
+                <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
+                <button
+                  type="button"
+                  onClick={handleSwap}
+                  title="Swap From and To"
+                  aria-label="Swap From and To"
+                  className="absolute z-20 right-4 -bottom-5 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-right-5 w-10 h-10 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-md flex items-center justify-center hover:border-[var(--rw-primary)]"
+                >
+                  <ArrowRightLeft className="w-4 h-4 rotate-90 lg:rotate-0" />
+                </button>
+              </div>
+              <div className="lg:pl-3">
+                <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
+              </div>
+              <div className="grid grid-cols-2 lg:contents divide-x divide-[var(--rw-border)]">
+                <Cell label="Travel date" value={dateValue} sub={dateSub} className="cursor-pointer">
+                  <input
+                    ref={dateRef}
+                    type="date"
+                    aria-label="Travel date"
+                    value={journeyDate}
+                    min={localIsoDate()}
+                    onChange={(e) => e.target.value && setJourneyDate(e.target.value)}
+                    onClick={() => {
+                      try {
+                        dateRef.current?.showPicker?.();
+                      } catch {
+                        // Older browsers open the picker on their own.
+                      }
+                    }}
+                    className={overlayInput}
+                  />
+                </Cell>
+                <Cell label="Class" value={travelClass === 'ALL' ? 'All' : travelClass} sub={classLabel} className="lg:border-r border-[var(--rw-border)]">
+                  <select aria-label="Class" value={travelClass} onChange={(e) => setTravelClass(e.target.value)} className={overlayInput}>
+                    {CLASS_OPTIONS.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                        {v !== 'ALL' ? ` (${v})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Cell>
+              </div>
+              <Cell label="Quota" value={quotaName.replace(' Quota', '')} sub={quotaItem ? `${quota} quota` : ''}>
+                <select aria-label="Quota" value={quota} onChange={(e) => setQuota(e.target.value)} className={overlayInput}>
+                  {IRCTC_QUOTAS.map((q) => (
+                    <option key={q.code} value={q.code}>
+                      {q.label}
+                    </option>
+                  ))}
+                </select>
+              </Cell>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSearching}
+            className="absolute left-1/2 -translate-x-1/2 -bottom-7 h-14 w-[220px] sm:w-[260px] rounded-full text-white text-[20px] font-extrabold tracking-wide uppercase shadow-[0_10px_24px_rgba(37,70,200,0.35)] hover:brightness-105 disabled:opacity-70 transition"
+            style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}
+          >
+            {isSearching ? 'Searching…' : 'Search'}
+          </button>
+        </form>
+      </div>
 
       {/* Trust row */}
-      <div className="max-w-[1400px] mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-5 sm:mt-6 text-[13px] sm:text-[14px] font-medium text-[var(--rw-muted)]">
+      <div className="max-w-[1180px] mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-14 px-4 text-[13px] sm:text-[14px] font-medium text-[var(--rw-muted)]">
         <span className="flex items-center gap-1.5">
           <Train className="w-4 h-4" aria-hidden="true" />
           8,566+ stations
@@ -185,7 +232,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <span className="hidden sm:block w-px h-4 bg-[var(--rw-border)]" aria-hidden="true" />
         <span className="flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-          Live availability when supported
+          Book on official IRCTC
         </span>
       </div>
     </section>

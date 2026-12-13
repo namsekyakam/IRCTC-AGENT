@@ -324,3 +324,6 @@ html:not(.dark) .rw-warm {
 
 /* Pages that still use the older zinc/mono styling pick up the workspace font and accent. */
 .rw .font-mono { font-family: inherit; }
+
+/* Big search-card fields: the whole cell highlights instead of an outline on the text box. */
+.rw .rw-cell-input:focus-visible { outline: none; }

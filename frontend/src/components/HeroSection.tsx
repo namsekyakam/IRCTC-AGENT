@@ -177,19 +177,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section className="w-full no-print">
       {/* Photo band with the navigation */}
-      <div className="relative h-[300px] sm:h-[340px] overflow-hidden">
-        <img
-          src="/hero-train.jpg"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
-          fetchPriority="high"
-        />
-        <div
-          className="absolute inset-0"
-          aria-hidden="true"
-          style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
-        />
-        <div className="relative">{nav}</div>
+      <div className="relative h-[300px] sm:h-[340px]">
+        {/* Only the photo is clipped, so the Settings menu can open over the search card */}
+        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+          <img
+            src="/hero-train.jpg"
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover object-[65%_60%]"
+            fetchPriority="high"
+          />
+          <div
+            className="absolute inset-0"
+            style={{ background: 'linear-gradient(180deg, rgba(10,20,52,0.78) 0%, rgba(14,30,84,0.62) 55%, rgba(14,30,84,0.82) 100%)' }}
+          />
+        </div>
+        <div className="relative z-30">{nav}</div>
         <div className="relative max-w-[1180px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8">
           <h1 className="text-[26px] sm:text-[36px] font-extrabold tracking-tight text-white leading-tight">Book smarter train journeys</h1>
           <p className="mt-1 text-[15px] sm:text-[17px] text-white/85">Live seats, same-train splits and alternate routes, all in one search.</p>

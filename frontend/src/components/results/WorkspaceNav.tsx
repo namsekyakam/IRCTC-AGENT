@@ -110,67 +110,83 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
         </span>
       </button>
 
-      <nav aria-label="Main" className="flex-1 flex items-center justify-start sm:justify-center gap-0 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
-        {page === 'search' ? (
-          <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active hidden sm:inline-flex">
-            {activeLabel}
+      {variant === 'hero' ? (
+        <nav aria-label="Main" className="flex-1 flex items-center justify-end gap-0 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
+          {tools.map((t) => (
+            <button key={t.label} type="button" onClick={t.onClick} className="rw-nav-link whitespace-nowrap">
+              {t.label}
+              {toolsBadge > 0 && t.label.startsWith('Seat alerts') && (
+                <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--rw-green)] text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${toolsBadge} open`}>
+                  {toolsBadge}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+      ) : (
+        <nav aria-label="Main" className="flex-1 flex items-center justify-start sm:justify-center gap-0 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
+          {page === 'search' ? (
+            <button type="button" aria-current="page" onClick={onSearch} className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+              {activeLabel}
+            </button>
+          ) : (
+            <button type="button" onClick={onSearch} className="rw-nav-link hidden sm:inline-flex">
+              Search
+            </button>
+          )}
+          {page === 'seathop' && (
+            <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+              Seat-hop finder
+            </span>
+          )}
+          <Dropdown label="My journeys" short="Journeys">
+            {(close) =>
+              recent.length === 0 ? (
+                <p className="px-3 py-3 text-[13px] text-[var(--rw-muted)]">Your recent searches will appear here.</p>
+              ) : (
+                <>
+                  <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">Recent searches</p>
+                  {recent.map((r) => (
+                    <MenuItem
+                      key={`${r.from.code}-${r.to.code}-${r.date}`}
+                      onClick={() => {
+                        close();
+                        onOpenRecent(r);
+                      }}
+                    >
+                      <span className="block font-medium">
+                        {r.from.name} → {r.to.name}
+                      </span>
+                      <span className="block text-[12px] text-[var(--rw-muted)]">{formatLongDate(r.date)}</span>
+                    </MenuItem>
+                  ))}
+                </>
+              )
+            }
+          </Dropdown>
+          <button type="button" onClick={onPnr} className="rw-nav-link whitespace-nowrap">
+            PNR<span className="hidden sm:inline">&nbsp;status</span>
           </button>
-        ) : (
-          <button type="button" onClick={onSearch} className="rw-nav-link hidden sm:inline-flex">
-            Search
-          </button>
-        )}
-        {page === 'seathop' && (
-          <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
-            Seat-hop finder
-          </span>
-        )}
-        <Dropdown label="My journeys" short="Journeys">
-          {(close) =>
-            recent.length === 0 ? (
-              <p className="px-3 py-3 text-[13px] text-[var(--rw-muted)]">Your recent searches will appear here.</p>
-            ) : (
-              <>
-                <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-[var(--rw-muted)]">Recent searches</p>
-                {recent.map((r) => (
-                  <MenuItem
-                    key={`${r.from.code}-${r.to.code}-${r.date}`}
-                    onClick={() => {
-                      close();
-                      onOpenRecent(r);
-                    }}
-                  >
-                    <span className="block font-medium">
-                      {r.from.name} → {r.to.name}
-                    </span>
-                    <span className="block text-[12px] text-[var(--rw-muted)]">{formatLongDate(r.date)}</span>
-                  </MenuItem>
-                ))}
-              </>
-            )
-          }
-        </Dropdown>
-        <button type="button" onClick={onPnr} className="rw-nav-link whitespace-nowrap">
-          PNR<span className="hidden sm:inline">&nbsp;status</span>
-        </button>
-        <Dropdown label="Tools" align="right" badge={toolsBadge}>
-          {(close) =>
-            tools.map((t) => (
-              <MenuItem
-                key={t.label}
-                onClick={() => {
-                  close();
-                  t.onClick();
-                }}
-              >
-                {t.label}
-              </MenuItem>
-            ))
-          }
-        </Dropdown>
-      </nav>
+          <Dropdown label="Tools" align="right" badge={toolsBadge}>
+            {(close) =>
+              tools.map((t) => (
+                <MenuItem
+                  key={t.label}
+                  onClick={() => {
+                    close();
+                    t.onClick();
+                  }}
+                >
+                  {t.label}
+                </MenuItem>
+              ))
+            }
+          </Dropdown>
+        </nav>
+      )}
 
       <div className="shrink-0 flex items-center gap-2">
+        {variant !== 'hero' && (
         <button
           type="button"
           onClick={onAiAgent}
@@ -182,6 +198,7 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
           <span className="hidden sm:inline">AI agent</span>
           <span className="sr-only sm:hidden">AI agent</span>
         </button>
+        )}
         {settingsSlot}
       </div>
     </div>

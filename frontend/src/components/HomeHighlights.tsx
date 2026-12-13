@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Bot, History, MapPinned, Shuffle, Ticket } from 'lucide-react';
+import { ArrowRight, History } from 'lucide-react';
 import type { StationItem } from '../types';
 import { formatLongDate } from './results/resultUtils';
 
@@ -13,10 +13,6 @@ interface HomeHighlightsProps {
   recent: RecentItem[];
   onOpenRecent: (r: RecentItem) => void;
   onPickRoute: (from: StationItem, to: StationItem) => void;
-  onSeatHop: () => void;
-  onTrack: () => void;
-  onPnr: () => void;
-  onAgent: () => void;
 }
 
 const stn = (code: string, name: string, city: string, state: string): StationItem => ({ code, name, city, state });
@@ -42,22 +38,24 @@ const POPULAR_ROUTES: [StationItem, StationItem][] = [
   [KOLKATA, PATNA],
 ];
 
-const TOOLS = [
-  {
-    key: 'seathop',
-    icon: Shuffle,
-    title: 'Seat-hop finder',
-    text: 'Waitlisted on a train? Find split tickets on the same train that are confirmed.',
-  },
-  { key: 'track', icon: MapPinned, title: 'Track a train', text: 'Live running status, delay and the next station.' },
-  { key: 'pnr', icon: Ticket, title: 'PNR status', text: 'Check if your ticket is confirmed and your coach and berth.' },
-  { key: 'agent', icon: Bot, title: 'Ask the AI agent', text: 'Type your trip in plain words, like “Delhi to Patna this Friday under ₹1,500”.' },
-] as const;
+/** "HAZRAT NIZAMUDDIN" → "Hazrat Nizamuddin"; drops the " - All Stations" suffix. */
+const stationName = (s: StationItem) =>
+  s.name
+    .replace(/\s*-\s*all stations$/i, '')
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
 
-/** Content under the homepage search: recent searches, popular routes and quick tools. */
-export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRecent, onPickRoute, onSeatHop, onTrack, onPnr, onAgent }) => {
-  const actions: Record<(typeof TOOLS)[number]['key'], () => void> = { seathop: onSeatHop, track: onTrack, pnr: onPnr, agent: onAgent };
+/** Content under the homepage search: recent searches and popular routes (the tools live in the search card tabs). */
+export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRecent, onPickRoute }) => {
   const city = (s: StationItem) => s.city || s.name;
+  // Two recents between the same cities (e.g. COR→NZM and COR→NDLS) would look identical, so
+  // those show the actual station names instead of the city names.
+  const pairCount = new Map<string, number>();
+  for (const r of recent) {
+    const k = `${city(r.from)}|${city(r.to)}`;
+    pairCount.set(k, (pairCount.get(k) ?? 0) + 1);
+  }
+  const isDup = (r: RecentItem) => (pairCount.get(`${city(r.from)}|${city(r.to)}`) ?? 0) > 1;
 
   return (
     <div className="max-w-[1180px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-10">
@@ -76,7 +74,8 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
                 className="shrink-0 min-w-[220px] text-left rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 py-3 hover:border-[var(--rw-primary)] transition"
               >
                 <span className="flex items-center gap-1.5 text-[15px] font-semibold">
-                  {city(r.from)} <ArrowRight className="w-3.5 h-3.5 text-[var(--rw-muted)]" aria-hidden="true" /> {city(r.to)}
+                  {isDup(r) ? stationName(r.from) : city(r.from)} <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[var(--rw-muted)]" aria-hidden="true" />{' '}
+                  {isDup(r) ? stationName(r.to) : city(r.to)}
                 </span>
                 <span className="block text-[12px] text-[var(--rw-muted)] mt-0.5">
                   {r.from.code} → {r.to.code} · {formatLongDate(r.date)}
@@ -86,34 +85,6 @@ export const HomeHighlights: React.FC<HomeHighlightsProps> = ({ recent, onOpenRe
           </div>
         </section>
       )}
-
-      <section aria-labelledby="home-tools">
-        <h2 id="home-tools" className="text-[18px] font-semibold">
-          More ways to get a seat
-        </h2>
-        <p className="text-[14px] text-[var(--rw-muted)] mb-4">Tools that help when the usual search shows a waitlist.</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {TOOLS.map(({ key, icon: Icon, title, text }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={actions[key]}
-              className="group text-left rounded-2xl border border-[var(--rw-border)] bg-[var(--rw-card)] p-4 hover:border-[var(--rw-primary)] hover:shadow-[0_8px_24px_rgba(20,30,60,0.08)] transition flex gap-3 sm:block"
-            >
-              <span className="w-10 h-10 shrink-0 rounded-xl bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] flex items-center justify-center sm:mb-3" aria-hidden="true">
-                <Icon className="w-5 h-5" />
-              </span>
-              <span className="flex-1 min-w-0">
-              <span className="flex items-center justify-between text-[15px] font-semibold">
-                {title}
-                <ArrowRight className="w-4 h-4 text-[var(--rw-muted)] group-hover:text-[var(--rw-primary)] group-hover:translate-x-0.5 transition" aria-hidden="true" />
-              </span>
-              <span className="block mt-1 text-[13px] leading-relaxed text-[var(--rw-muted)]">{text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
 
       <section aria-labelledby="home-popular">
         <h2 id="home-popular" className="text-[18px] font-semibold">

@@ -300,3 +300,81 @@ export interface VacancyFinderResponse {
   seat_hops: SeatHopSuggestion[];
   charting_status: ChartingStatusResponse | null;
 }
+
+// ---------- Train + Bus ----------
+
+export interface TrainBusTrainLeg {
+  mode: 'train';
+  train_no: string;
+  train_name: string;
+  category?: { category?: string; label?: string };
+  from: string;
+  to: string;
+  from_name: string;
+  to_name: string;
+  dep: string; // YYYY-MM-DDTHH:MM
+  arr: string;
+  duration: string;
+  seats: Record<string, string>;
+  fares: Record<string, number>;
+  best_fare: number;
+  best_class: string | null;
+  booking_link: string;
+  seat_kind: 'CONFIRMED' | 'RAC' | 'WAITLIST' | 'UNKNOWN';
+}
+
+export interface TrainBusBusLeg {
+  mode: 'bus';
+  operator: string;
+  operator_full: string;
+  state: string;
+  route_name: string;
+  bus_class: string;
+  book_url: string;
+  estimated_times: boolean;
+  from_stop: string;
+  to_stop: string;
+  dep: string;
+  arr: string;
+  duration: string;
+  private_link: string;
+}
+
+export type TrainBusLeg = TrainBusTrainLeg | TrainBusBusLeg;
+
+export interface TrainBusJourney {
+  id: string;
+  kind: 'TRAIN_BUS' | 'BUS_TRAIN' | 'BUS_ONLY';
+  hub: {
+    code: string;
+    name: string;
+    city: string;
+    bus_stop: string;
+    transfer_km: number;
+    transfer_minutes: number;
+    detour: number;
+  } | null;
+  legs: TrainBusLeg[];
+  dep: string;
+  arr: string;
+  total_minutes: number;
+  total_str: string;
+  wait_minutes: number;
+  wait_str?: string;
+  train_fare: number;
+  seat_kind: 'CONFIRMED' | 'RAC' | 'WAITLIST' | 'UNKNOWN' | 'BUS';
+}
+
+export interface TrainBusResponse {
+  status: string;
+  origin: string;
+  destination: string;
+  date: string;
+  fetched_at: string;
+  journeys: TrainBusJourney[];
+  hubs: { code: string; name: string; city: string; side: 'TRAIN_BUS' | 'BUS_TRAIN' }[];
+  bus_data_available: boolean;
+  bus_stops_near_origin?: number;
+  bus_stops_near_destination?: number;
+  source?: { name: string; url: string; updated: string };
+}

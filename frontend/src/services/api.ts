@@ -15,6 +15,7 @@ import type {
   VacancyFinderResponse,
   LiveTrainStatusResponse,
   PnrStatusResponse,
+  TrainBusResponse,
 } from '../types';
 
 /**
@@ -229,6 +230,21 @@ export async function getVacancyFinder(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || 'Could not fetch live data right now. Please try again.');
+  }
+  return res.json();
+}
+
+export async function getTrainBus(from: string, to: string, date: string, quota: string = 'GN'): Promise<TrainBusResponse> {
+  const params = new URLSearchParams({ from, to, date, quota });
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/train-bus?${params.toString()}`);
+  } catch {
+    throw new Error(SERVER_UNREACHABLE);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Could not search train + bus journeys right now. Please try again.');
   }
   return res.json();
 }

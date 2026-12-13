@@ -10,6 +10,7 @@ import {
   Clock as ClockIcon,
   TrainFront,
   Shuffle,
+  Bus,
   Ticket,
   MapPinned,
   Bot,
@@ -33,6 +34,7 @@ import { HomeHighlights } from './components/HomeHighlights';
 import { Modal } from './components/ui/Modal';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
+import { TrainBusView } from './components/TrainBusView';
 import { ResultsWorkspace } from './components/results/ResultsWorkspace';
 import { WorkspaceNav } from './components/results/WorkspaceNav';
 import { ToastProvider, useToast } from './components/Toast';
@@ -104,7 +106,7 @@ const MainApp: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS'>('OPTIMIZER');
 
   // Close menu on click outside
   useEffect(() => {
@@ -448,6 +450,7 @@ const MainApp: React.FC = () => {
     let title = `${base} — Find a confirmed train seat`;
     if (activeMode === 'AGENT') title = `AI travel agent · ${base}`;
     else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
+    else if (activeMode === 'TRAINBUS') title = `Train + Bus · ${base}`;
     else if (hasSearched && fromStation && toStation) {
       const d = new Date(`${journeyDate}T00:00:00`);
       const day = Number.isNaN(d.getTime()) ? '' : `, ${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
@@ -642,6 +645,7 @@ const MainApp: React.FC = () => {
     tools: [
       { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
       { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
+      { label: 'Train + Bus', onClick: () => setActiveMode('TRAINBUS') },
       {
         label: openedAlertCount > 0 ? `Seat alerts (${openedAlertCount} open)` : `Seat alerts${seatAlerts.length ? ` (${seatAlerts.length})` : ''}`,
         onClick: () => setIsSeatAlertsOpen(true),
@@ -695,7 +699,7 @@ const MainApp: React.FC = () => {
         ) : showHome ? null : (
           <WorkspaceNav
             {...navProps}
-            page={activeMode === 'AGENT' ? 'agent' : 'seathop'}
+            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : 'seathop'}
             onSearch={() => setActiveMode('OPTIMIZER')}
           />
         )}
@@ -732,6 +736,10 @@ const MainApp: React.FC = () => {
           <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <VacancyFinderView />
           </main>
+        ) : activeMode === 'TRAINBUS' ? (
+          <main key="trainbus" id="main" tabIndex={-1} className="m-page flex-1 w-full">
+            <TrainBusView initialFrom={fromStation} initialTo={toStation} initialDate={journeyDate} />
+          </main>
         ) : (
           <>
           {!hasSearched && (
@@ -753,7 +761,7 @@ const MainApp: React.FC = () => {
                 <WorkspaceNav
                   {...navProps}
                   variant="hero"
-                  // The search card tabs already cover Trains, Seat-hop, PNR, Live status and the AI agent,
+                  // The search card tabs already cover Trains, Train + Bus, Seat-hop, PNR, Live status and the AI agent,
                   // so the homepage bar only links what the tabs don't.
                   tools={[
                     { label: seatAlerts.length ? `Seat alerts (${seatAlerts.length})` : 'Seat alerts', onClick: () => setIsSeatAlertsOpen(true) },
@@ -764,6 +772,7 @@ const MainApp: React.FC = () => {
               }
               tabs={[
                 { label: 'Trains', icon: TrainFront, active: true },
+                { label: 'Train + Bus', icon: Bus, onClick: () => setActiveMode('TRAINBUS') },
                 { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
                 { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
                 { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
@@ -917,7 +926,7 @@ const MainApp: React.FC = () => {
         {isHowItWorksOpen && (
           <Modal
             title="How Safarnama works"
-            subtitle="Four ways it looks for a seat you can actually get"
+            subtitle="Five ways it finds a journey you can actually take"
             icon={<Info className="w-5 h-5" />}
             onClose={() => setIsHowItWorksOpen(false)}
             width="max-w-lg"
@@ -933,6 +942,7 @@ const MainApp: React.FC = () => {
                 ['Same-train split', 'When the full journey is waitlisted, it looks for two tickets on the same train, split at a station on the way, so you keep your seat without changing trains.'],
                 ['Board from the start', "Sometimes seats are free if you book from the train's starting station and board at yours. It shows you when that works."],
                 ['One change, done safely', 'Finds two-train journeys through big junctions, with enough time to change and a cab estimate if the second train leaves from another station.'],
+                ['Train + Bus', 'Finds a train to a nearby town and a government bus onward (or the other way round), using published state transport timetables. Private buses open on redBus.'],
               ].map(([title, text], i) => (
                 <li key={title} className="flex gap-3">
                   <span className="w-7 h-7 shrink-0 rounded-full bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] text-[13px] font-bold flex items-center justify-center">

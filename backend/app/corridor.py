@@ -166,3 +166,70 @@ def select_corridor_hubs(
                 break
 
     return selected
+
+
+# Big railway junctions where many long-distance trains stop, so a change of train is
+# realistic. Used to plan journeys with two or more changes, where a small junction on the
+# straight line between two cities rarely has a confirmed onward seat.
+RAIL_HUBS = (
+    "NDLS UMB LDH JAT ASR MB BE SRE ALJN TDL AGC MTJ GWL JHS BINA BPL ET NGP KTE JBP "
+    "CNB LKO LJN PRYJ DDU BSB GKP PNBE PPTA GAYA DHN ASN HWH KGP TATA RNC BBS KUR VSKP "
+    "BZA RJY GNT NLR OGL SC KCG KZJ WADI SUR DD PUNE CSMT BCT LTT KYN NK BSL AK BRC ADI ST "
+    "RTM KOTA NAD UJN JP AII ABR JU BKN BTI R DURG BSP ROU SBP MAS ARK KPD JTJ SA ED CBE "
+    "TPJ MDU TEN TVC ERS SRR CLT MAO SBC YPR UBL GTL RU KRNT DMM NJP GHY KIR BGP CPR SPJ "
+    "MFP HTE BJU SEE SSB GNC PNU HMH RE ROK AWB NED PRLI LUR KLBG BKSC BRC"
+).split()
+
+
+# The very busiest junctions: preferred when two hubs are about as direct.
+TOP_HUBS = set(
+    "CNB PRYJ DDU LKO BSB PNBE HWH ASN DHN BPL ET NGP JHS GWL AGC MTJ KOTA RTM BRC ADI ST BSL "
+    "PUNE KYN SC BZA VSKP BBS KGP TATA R BSP MAS SA ERS SBC GTL UMB LDH ALJN TDL JP NJP GKP".split()
+)
+
+
+def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8, max_detour: float = 1.35) -> List[CorridorHub]:
+    """Big junctions along the way, best first: a short detour, spread along the route."""
+    o = STATIONS_BY_CODE.get(origin_code.upper())
+    d = STATIONS_BY_CODE.get(destination_code.upper())
+    if not o or not d:
+        return []
+    direct = haversine_distance(o.lat, o.lon, d.lat, d.lon)
+    if direct < 150:
+        return []
+    skip = {c for c in (o.cluster_id, d.cluster_id) if c}
+    found = []
+    seen = set()
+    for code in dict.fromkeys(RAIL_HUBS):
+        s = STATIONS_BY_CODE.get(code)
+        if not s or code in (o.code, d.code) or (s.cluster_id and s.cluster_id in skip):
+            continue
+        d1 = haversine_distance(o.lat, o.lon, s.lat, s.lon)
+        d2 = haversine_distance(s.lat, s.lon, d.lat, d.lon)
+        if d1 < 80 or d2 < 80:
+            continue
+        ratio = (d1 + d2) / direct
+        if ratio > max_detour:
+            continue
+        rank = ratio - (0.08 if code in TOP_HUBS else 0)
+        key = s.cluster_id or s.city.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append((d1 / (d1 + d2), rank, CorridorHub(s.code, s.name, s.city, s.state, round(ratio, 3), round(d1 + d2, 1),
+                                 "PRIMARY" if ratio <= 1.15 else "SECONDARY", ratio > 1.3)))
+    # Spread hubs along the route: the best one in each stretch first, then the next best.
+    found.sort(key=lambda x: x[1])
+    picked: List[CorridorHub] = []
+    bins = set()
+    for prog, _rank, h in found:
+        b = min(int(prog * max_hubs), max_hubs - 1)
+        if b not in bins:
+            bins.add(b)
+            picked.append(h)
+    for _prog, _rank, h in found:
+        if len(picked) >= max_hubs:
+            break
+        if h not in picked:
+            picked.append(h)
+    return picked[:max_hubs]

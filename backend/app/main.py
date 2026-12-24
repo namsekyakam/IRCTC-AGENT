@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -30,7 +31,7 @@ load_dotenv(os.path.join(_backend_dir, ".env"))
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 try:
@@ -743,6 +744,26 @@ async def trigger_watchdog_check(payload: Optional[dict] = None):
         return JSONResponse(status_code=400, content={"error": "alerts must be a list"})
     updated = await watchdog_manager.check_alerts(engine.client, alerts)
     return {"checked_count": len(updated), "alerts": updated}
+
+
+RAILMAP_DIR = os.path.join(os.path.dirname(__file__), "data", "railmap")
+
+
+@app.get("/api/railmap/{version}/{name}.json")
+async def railmap_data(version: str, name: str):
+    """
+    Timetable and track files for the live train map (built by frontend/scripts/build-railmap.mjs).
+    They are stored compressed and sent as they are, so the server does no work for them. The
+    version is in the address, so browsers keep them and only download again after an update.
+    """
+    path = os.path.join(RAILMAP_DIR, f"{name}.json.br")
+    if not re.fullmatch(r"[a-z0-9-]+", name) or not os.path.isfile(path):
+        return JSONResponse(status_code=404, content={"status": "error", "message": "No such map file."})
+    return FileResponse(
+        path,
+        media_type="application/json",
+        headers={"Content-Encoding": "br", "Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 @app.get("/api/quotas")

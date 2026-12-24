@@ -9,9 +9,9 @@ import { localIsoDate, localIsoDateOffset } from './time';
  * has its own web address. That is what makes the back swipe, the back button and reload work.
  */
 
-export type Page = 'search' | 'trainbus' | 'emergency' | 'via' | 'seathop' | 'agent';
+export type Page = 'search' | 'trainbus' | 'emergency' | 'via' | 'seathop' | 'agent' | 'map';
 
-const TOOL_PAGES: Page[] = ['trainbus', 'emergency', 'via', 'seathop', 'agent'];
+const TOOL_PAGES: Page[] = ['trainbus', 'emergency', 'via', 'seathop', 'agent', 'map'];
 
 /** One submitted search. */
 export interface Trip {
@@ -25,6 +25,18 @@ export interface Trip {
   trainNo?: string;
 }
 
+/** What is open on the live train map: a train, a station or a spot. Nothing means the whole country. */
+export interface MapPick {
+  train?: string;
+  /** The day the train left its first station, YYYY-MM-DD. */
+  day?: string;
+  station?: string;
+  /** Longitude and latitude. Kept out of the address, because it can be where the person is. */
+  spot?: [number, number];
+  /** How far around the spot to look. */
+  km?: number;
+}
+
 /** One step in the browser's history. `trip` is null on the homepage and on a tool's empty form. */
 export interface Entry {
   key: string;
@@ -32,6 +44,7 @@ export interface Entry {
   trip: Trip | null;
   /** What the form held when the person searched from it, so going back shows it filled in. */
   draft?: Trip;
+  map?: MapPick;
 }
 
 interface HistoryState {
@@ -47,7 +60,7 @@ export const isWholeCity = (s: StationItem) => /all stations/i.test(s.name);
 
 const flipDate = (d: string) => d.split('-').reverse().join('-'); // YYYY-MM-DD <-> DD-MM-YYYY
 
-export function entryUrl({ page, trip }: Pick<Entry, 'page' | 'trip'>): string {
+export function entryUrl({ page, trip, map }: Pick<Entry, 'page' | 'trip' | 'map'>): string {
   const p = new URLSearchParams();
   if (page !== 'search') p.set('page', page);
   if (trip) {
@@ -63,6 +76,11 @@ export function entryUrl({ page, trip }: Pick<Entry, 'page' | 'trip'>): string {
       p.set('quota', trip.quota);
       if (trip.travelClass !== 'ALL') p.set('class', trip.travelClass);
     }
+  }
+  if (page === 'map' && map) {
+    if (map.train) p.set('train', map.train);
+    if (map.train && map.day) p.set('day', map.day);
+    if (map.station) p.set('station', map.station);
   }
   const q = p.toString();
   return window.location.pathname + (q ? `?${q}` : '');
@@ -96,6 +114,18 @@ export function initialEntry(): { entry: Entry; needsNames: boolean; restored: b
   const p = new URLSearchParams(window.location.search);
   const asked = p.get('page') as Page | null;
   const page: Page = asked && TOOL_PAGES.includes(asked) ? asked : 'search';
+  if (page === 'map') {
+    const map: MapPick = {};
+    const no = p.get('train')?.trim().toUpperCase();
+    const at = p.get('station')?.trim().toUpperCase();
+    const day = p.get('day') || '';
+    if (no) {
+      map.train = no;
+      // A run from more than a week ago or ahead isn't on the map: show the current one.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && Math.abs(Date.parse(day) - Date.now()) < 7 * 86400000) map.day = day;
+    } else if (at) map.station = at;
+    return { entry: { key: newKey(), page, trip: null, map }, needsNames: false, restored: false };
+  }
   const station = (name: string): StationItem | undefined => {
     const code = p.get(name)?.trim().toUpperCase();
     return code ? { code, name: code, city: '', state: '' } : undefined;
@@ -121,6 +151,12 @@ export function initialEntry(): { entry: Entry; needsNames: boolean; restored: b
     };
   }
   return { entry: { key: newKey(), page, trip }, needsNames: !!trip, restored: false };
+}
+
+/** The full station for a code. One we can't look up keeps the name it came with. */
+export async function loadStation(code: string, name = code): Promise<StationItem> {
+  const list = await searchStations(code).catch(() => [] as StationItem[]);
+  return list.find((x) => x.code === code && !isWholeCity(x)) || { code, name, city: '', state: '' };
 }
 
 /** Links only carry station codes. Looks up the full stations; a code that can't be found stays as it is. */

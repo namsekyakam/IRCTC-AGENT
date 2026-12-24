@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { X, Search, Clock, UtensilsCrossed, Star, Map as MapIcon, Radio, List } from 'lucide-react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
+import { X, Search, Clock, UtensilsCrossed, Star, Map as MapIcon, MapPinned, Radio, List } from 'lucide-react';
 import { getTrainSchedule } from '../services/api';
 import type { TrainScheduleResponse } from '../types';
-import { StationMapView } from './StationMapView';
 import { LiveStatusView } from './LiveStatusView';
+
+const StationMapView = lazy(() => import('./StationMapView').then((m) => ({ default: m.StationMapView })));
 
 interface TrainScheduleModalProps {
   trainNo: string;
@@ -11,6 +12,8 @@ interface TrainScheduleModalProps {
   boardingCode?: string;
   alightingCode?: string;
   initialView?: 'LIST' | 'MAP' | 'LIVE';
+  /** Opens this train on the live map. Left out when the map is already showing it. */
+  onOpenMap?: () => void;
   onClose: () => void;
 }
 
@@ -20,6 +23,7 @@ export const TrainScheduleModal: React.FC<TrainScheduleModalProps> = ({
   boardingCode,
   alightingCode,
   initialView = 'LIST',
+  onOpenMap,
   onClose,
 }) => {
   const [schedule, setSchedule] = useState<TrainScheduleResponse | null>(null);
@@ -150,14 +154,23 @@ export const TrainScheduleModal: React.FC<TrainScheduleModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5">
           {activeView === 'LIVE' ? (
-            <LiveStatusView trainNo={trainNo} />
+            <div className="space-y-4">
+              {onOpenMap && (
+                <button type="button" onClick={onOpenMap} className="rw-btn-secondary m-press w-full h-11 rounded-xl text-[14px] font-semibold inline-flex items-center justify-center gap-2">
+                  <MapPinned className="w-4 h-4" aria-hidden="true" /> See it moving on the live map
+                </button>
+              )}
+              <LiveStatusView trainNo={trainNo} />
+            </div>
           ) : activeView === 'MAP' ? (
             isLoading ? (
               <div className="py-12 flex flex-col items-center justify-center space-y-3">
                 <div className="w-6 h-6 border-2 border-zinc-950 dark:border-white border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <StationMapView stops={schedule?.stops || []} boardingCode={boardingCode} alightingCode={alightingCode} />
+              <Suspense fallback={<div className="h-72 sm:h-96 rounded-xl bg-[var(--rw-chip)]" />}>
+                <StationMapView stops={schedule?.stops || []} boardingCode={boardingCode} alightingCode={alightingCode} />
+              </Suspense>
             )
           ) : isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">

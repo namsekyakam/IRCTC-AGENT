@@ -287,9 +287,13 @@ export async function getTrainBus(
   date: string,
   mode: 'mixed' | 'emergency' | 'trains' = 'mixed',
   maxLegs = 5,
-  quota: string = 'GN'
+  quota: string = 'GN',
+  /** Trains only: every journey changes at this station. */
+  via?: { code: string; wholeCity: boolean }
 ): Promise<TrainBusResponse> {
   const params = new URLSearchParams({ from, to, date, quota, mode, max_legs: String(maxLegs) });
+  if (via) params.set('via', via.code);
+  if (via?.wholeCity) params.set('via_city', 'true');
   let res: Response;
   try {
     res = await fetch(`${getApiBaseUrl()}/api/train-bus?${params.toString()}`);

@@ -19,6 +19,7 @@ Modes:
     confirmed (no live bus seat data), so each one lists backup buses.
   * "trains": train-only journeys of 2 to 5 legs, every train with a confirmed seat. The train
     results page uses this for "more changes" when direct and one-change trains are full.
+    With a via station (the "Via station" page) every journey also changes trains there.
 """
 
 import asyncio
@@ -57,6 +58,8 @@ MAX_BUS_KMPH = 70.0      # straight-line speed; anything faster is a timetable e
 MAX_WAIT_MIN = 12 * 60   # longest wait between two legs; long routes often need a night's wait
 MAX_CITY_STATIONS = 6    # stations tried per end of a train-only search (Delhi has 6)
 TRAINS_ONLY_TOWNS = 10   # change towns considered in a train-only search
+VIA_TOWNS = 6            # with a via station: towns considered on each side of it
+VIA_MAX_WAIT_MIN = 18 * 60  # longest wait at the via station, the same as via.py
 CHANGE_PENALTY_MIN = 40  # a change "costs" this much when ranking
 MAX_RESULTS = 150
 MAX_PER_BACKBONE = 3     # journeys listed on the same trains with different buses
@@ -110,6 +113,7 @@ class Place:
     progress: float               # 0 at the start, 1 at the destination
     stations: List[str]           # station codes used for train searches
     stops: Dict[int, float]       # bus stop -> km from the station
+    max_wait: int = MAX_WAIT_MIN  # longest wait for the next leg here, in minutes
 
 
 @dataclass
@@ -194,6 +198,44 @@ class TrainBusPlanner:
         for code in chosen:
             places.append(make(code, code, [code], STOP_STATION_KM))
         return places
+
+    @staticmethod
+    def _via_places(origin: str, via: str, dest: str, whole_city: bool = False) -> List[Place]:
+        """Places for a train-only search that must change at one station: the start (0), towns on
+        the way to the via station, the via station (0.5), towns on the way on, the destination (1).
+        Only links that stop at or start from 0.5 cross the middle, see _linked."""
+        # Exactly the station chosen, unless the traveller picked "City - All Stations".
+        via_codes = [c for c in (get_cluster_station_codes(via) if whole_city else [via]) if c not in (origin, dest)]
+
+        def end(key: str, code: str, p: float) -> Place:
+            stations = [c for c in get_cluster_station_codes(code) if c not in via_codes][:MAX_CITY_STATIONS]
+            return Place(key, code, _city(code), p, stations, {})
+
+        places = [end("O", origin, 0.0), end("D", dest, 1.0), Place("VIA", via, _city(via), 0.5, via_codes, {}, VIA_MAX_WAIT_MIN)]
+        own = {c for x in (origin, via, dest) for c in get_cluster_station_codes(x)}
+        for side, (a, b) in enumerate(((origin, via), (via, dest))):
+            sa, sb = _station(a), _station(b)
+            for h in select_rail_hubs(a, b, max_hubs=VIA_TOWNS):
+                s = _station(h.station_code)
+                if not s or s.code in own:
+                    continue
+                d1, d2 = _km(sa, s), _km(s, sb)
+                if min(d1, d2) < MIN_TRAIN_KM:
+                    continue
+                # The same town can be on both sides (Kota on the way to Jaipur and back).
+                places.append(Place(f"{side + 1}:{s.code}", s.code, _city(s.code), 0.5 * (side + d1 / (d1 + d2)), [s.code], {}))
+        return places
+
+    @staticmethod
+    def _linked(a: Place, b: Place, has_via: bool) -> bool:
+        """Whether a train from a to b can be part of a train-only journey."""
+        if b.progress <= a.progress or (a.key == "O" and b.key == "D"):
+            return False
+        if has_via and a.progress < 0.5 < b.progress:
+            return False  # skips the via station
+        # Your own via station may be close to an end; other changes this close are pointless.
+        by_choice = "VIA" in (a.key, b.key) and (a.key == "O" or b.key == "D")
+        return by_choice or _km(_station(a.code), _station(b.code)) >= MIN_TRAIN_KM
 
     def _bus_towns(self, bus: BusTimetable, stops: Dict[int, int], o, d, own: Set[str]) -> List[Tuple[str, float]]:
         direct = max(_km(o, d), 1.0)
@@ -285,22 +327,25 @@ class TrainBusPlanner:
         # place -> [(leg that got you there, how many trains it took)]
         reached: Dict[str, List[Tuple[Leg, int]]] = {p.key: [] for p in places}
         stats = {"train_searches": 0, "searches_answered": 0, "trains_seen": 0, "trains_confirmed": 0}
-        buffer, longest = datetime.timedelta(minutes=60), datetime.timedelta(minutes=MAX_WAIT_MIN)
+        buffer = datetime.timedelta(minutes=60)
+        has_via = "VIA" in reached
+
+        def trains_after(p: Place) -> int:
+            """The fewest trains still needed from here."""
+            return 0 if p.key == "D" else 2 if has_via and p.progress < 0.5 else 1
 
         for a in order:
             if a.key == "D":
                 continue
+            longest = datetime.timedelta(minutes=a.max_wait)
             queries = []
             for b in order:
-                if b.progress <= a.progress or (a.key == "O" and b.key == "D"):
-                    continue
-                sa, sb = _station(a.code), _station(b.code)
-                if _km(sa, sb) < MIN_TRAIN_KM:
+                if not self._linked(a, b, has_via):
                     continue
                 days: Set[datetime.date] = {day} if a.key == "O" else set()
                 for leg, n in reached[a.key]:
                     # The last train allowed has to end at the destination.
-                    if n < max_legs and (b.key == "D" or n + 1 < max_legs):
+                    if n + 1 + trains_after(b) <= max_legs:
                         lo, hi = (leg.arr + buffer).date(), (leg.arr + longest).date()
                         days |= {lo, hi}
                 queries += [(b, src, dst, d) for src in a.stations for dst in b.stations for d in sorted(days)]
@@ -324,6 +369,9 @@ class TrainBusPlanner:
                         continue
                     minutes = parse_duration_to_minutes(t.get("duration", ""))
                     if minutes <= 0:
+                        continue
+                    # A search can return trains of a nearby station: only the chosen one counts.
+                    if (a.key == "VIA" and t["from_station"] not in a.stations) or (b.key == "VIA" and t["to_station"] not in b.stations):
                         continue
                     if (b.key, t["train_number"], dep) not in seen:
                         seen.add((b.key, t["train_number"], dep))
@@ -407,17 +455,24 @@ class TrainBusPlanner:
 
     # ---------- the search ----------
 
-    async def search(self, origin_code: str, dest_code: str, doj: str, quota: str = "GN", mode: str = "mixed", max_legs: int = MAX_LEGS) -> Dict[str, Any]:
+    async def search(self, origin_code: str, dest_code: str, doj: str, quota: str = "GN", mode: str = "mixed", max_legs: int = MAX_LEGS,
+                     via: Optional[str] = None, via_city: bool = False) -> Dict[str, Any]:
+        """via: train-only journeys of 3 or more trains that change at this station (two-train ones
+        come from via.py). via_city: any station of that city will do."""
         origin_code, dest_code = origin_code.upper(), dest_code.upper()
-        mode = mode if mode in ("emergency", "trains") else "mixed"
+        via = via.upper() if via else None
+        mode = "trains" if via else mode if mode in ("emergency", "trains") else "mixed"
         max_legs = max(2, min(MAX_LEGS, int(max_legs or MAX_LEGS)))
         day = datetime.datetime.strptime(doj, "%d-%m-%Y").date()
-        if not _station(origin_code) or not _station(dest_code):
+        if not _station(origin_code) or not _station(dest_code) or (via and not _station(via)):
             return {"mode": mode, "journeys": [], "places": [], "bus_data_available": False}
 
         # "trains": train-only journeys with 2 to 5 legs where every train has a confirmed seat.
         bus = None if mode == "trains" else await asyncio.to_thread(get_bus_timetable)
-        places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
+        if via:
+            places = self._via_places(origin_code, via, dest_code, via_city)
+        else:
+            places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
         by_key = {p.key: p for p in places}
         order = sorted(places, key=lambda p: p.progress)
         if mode == "trains":
@@ -468,7 +523,7 @@ class TrainBusPlanner:
             if memo in onward:
                 return onward[memo]
             a, best = by_key[leg.to], None
-            hi = leg.arr + datetime.timedelta(minutes=MAX_WAIT_MIN)
+            hi = leg.arr + datetime.timedelta(minutes=a.max_wait)
             ready = {m: leg.arr + datetime.timedelta(minutes=self._buffer(leg, m, a)) for m in ("train", "bus")}
             for b in order:
                 lst = links.get((a.key, b.key))
@@ -513,7 +568,7 @@ class TrainBusPlanner:
         found: Dict[str, List[Leg]] = {}
         both = frozenset(("train", "bus")) if mode == "mixed" else frozenset()
         for first in firsts:
-            for k in range(0 if mode == "emergency" else 1, max_legs):
+            for k in range(0 if mode == "emergency" else 2 if via else 1, max_legs):
                 rest = best_onward(first, k, both - {first.mode})
                 if rest is not None:
                     legs = [first] + rest
@@ -532,11 +587,11 @@ class TrainBusPlanner:
             "journeys": journeys,
             "places": [
                 {"code": p.code, "name": _station(p.code).name if _station(p.code) else p.code, "city": p.city, "bus_stops": len(p.stops)}
-                for p in order if p.key not in ("O", "D")
+                for p in order if p.key not in ("O", "D", "VIA")
             ],
             "bus_data_available": bus is not None,
             # What was checked, so the page can say why nothing was found.
-            "checked": dict(stats, towns=len(order) - 2, left_out=left_out),
+            "checked": dict(stats, towns=len({p.code for p in order if p.key not in ("O", "D", "VIA")}), left_out=left_out),
             "bus_stops_near_origin": len(o.stops),
             "bus_stops_near_destination": len(by_key["D"].stops),
             "source": {

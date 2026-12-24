@@ -677,6 +677,8 @@ async def train_bus_search(
     quota: str = Query("GN", description="Quota code for the train legs"),
     mode: str = Query("mixed", description="'mixed' (at least one train and one bus), 'emergency' (any mix, confirmed train seats only) or 'trains' (trains only, every leg confirmed)"),
     max_legs: int = Query(5, ge=2, le=5, description="Most legs in one journey (2 to 5)"),
+    via_stn: Optional[str] = Query(None, alias="via", description="Trains only: every journey changes at this station (3 or more trains)"),
+    via_city: bool = Query(False, description="Any station of the via city will do"),
 ):
     """
     Mixed journeys of 2 to 5 legs, trains and government buses in any order.
@@ -690,14 +692,17 @@ async def train_bus_search(
     date_err = journey_date_error(norm_date)
     if date_err:
         return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
-    mode = mode.lower() if mode.lower() in ("emergency", "trains") else "mixed"
-    cache_key = f"trainbus:{mode}:{max_legs}:{src}:{dst}:{norm_date}:{quota.upper()}"
+    via = (via_stn or "").upper().strip() or None
+    if via in (src, dst):
+        return JSONResponse(status_code=400, content={"status": "error", "message": "The via station must be different from where you start and finish."})
+    mode = "trains" if via else mode.lower() if mode.lower() in ("emergency", "trains") else "mixed"
+    cache_key = f"trainbus:{mode}:{via or ''}:{int(via_city)}:{max_legs}:{src}:{dst}:{norm_date}:{quota.upper()}"
     cached = await search_cache.get(cache_key)
     if cached:
         return cached
     try:
         usage = start_usage()
-        result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs)
+        result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs, via=via, via_city=via_city)
         payload = {
             "status": "success",
             "origin": src,

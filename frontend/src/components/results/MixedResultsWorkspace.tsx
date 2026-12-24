@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowRight, Bus, Check, ChevronDown, Moon, RefreshCw, Search, Siren, Sun, Sunrise, TrainFront, X, ArrowLeftRight } from 'lucide-react';
+import { CoverageNote, IncompleteNotice } from './SearchNotes';
 import type { StationItem, TrainBusJourney, TrainBusMode, TrainBusResponse } from '../../types';
 import { haptic } from '../../utils/haptics';
 import { localIsoDate } from '../../utils/time';
@@ -460,6 +461,9 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
           </label>
         </div>
 
+        {!isSearching && !searchError && (
+          <IncompleteNotice checked={result?.checked} onRetry={fromStation && toStation ? () => onSearch(fromStation, toStation, journeyDate) : undefined} />
+        )}
         <div className="space-y-4" aria-busy={isSearching}>
           {isSearching ? (
             <>
@@ -532,6 +536,7 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
                   </span>
                 </div>
               )}
+              <CoverageNote kind="bus" checked={result?.checked} />
             </>
           )}
         </div>

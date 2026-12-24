@@ -68,9 +68,12 @@ class WatchdogManager:
                 continue
             try:
                 trains = await client.fetch_trains(alert["from_stn"], alert["to_stn"], alert["doj"], alert["quota"])
-                target_train = next(
-                    (t for t in trains if str(t.get("train_number")) == alert["train_no"]),
-                    None
+                same = [t for t in trains if str(t.get("train_number")) == alert["train_no"]]
+                # The source also returns the train at nearby stations, where seats can differ.
+                target_train = min(
+                    same,
+                    key=lambda t: (t.get("from_station") != alert["from_stn"]) + (t.get("to_station") != alert["to_stn"]),
+                    default=None,
                 )
                 alert["last_checked"] = now_ist().isoformat()
                 if target_train:
@@ -84,7 +87,8 @@ class WatchdogManager:
                         alert["status"] = "TRIGGERED"
                         alert["triggered_at"] = now_ist().isoformat()
                 else:
-                    alert["last_seen_seats"] = "Train not found on this date"
+                    answered = client.has_answer(alert["from_stn"], alert["to_stn"], alert["doj"], alert["quota"])
+                    alert["last_seen_seats"] = "Train not found on this date" if answered else "Could not check right now"
             except Exception:
                 alert["last_checked"] = now_ist().isoformat()
                 alert["last_seen_seats"] = "Could not check right now"

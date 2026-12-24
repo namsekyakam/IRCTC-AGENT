@@ -7,16 +7,15 @@ import asyncio
 import datetime
 import logging
 import re
+from bisect import bisect_left
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 try:
     from app.client import AsyncTrainClient
-    from app.corridor import CorridorHub, select_corridor_hubs
+    from app.corridor import CorridorHub, select_change_stations
     from app.dedup import (
         CleanItinerary,
         NormalizedLeg,
-        deduplicate_direct_routes,
-        deduplicate_transfer_routes,
     )
     from app.scorer import ItineraryScorer
     from app.stations import (
@@ -27,12 +26,10 @@ try:
     from app.rail_metadata import classify_train
 except ImportError:
     from backend.app.client import AsyncTrainClient
-    from backend.app.corridor import CorridorHub, select_corridor_hubs
+    from backend.app.corridor import CorridorHub, select_change_stations
     from backend.app.dedup import (
         CleanItinerary,
         NormalizedLeg,
-        deduplicate_direct_routes,
-        deduplicate_transfer_routes,
     )
     from backend.app.scorer import ItineraryScorer
     from backend.app.stations import (
@@ -104,6 +101,51 @@ def generate_irctc_link(
     return url
 
 
+MAX_CITY_STATIONS = 6      # stations of the starting city to look from
+MIN_CHANGE = 60            # trains run late; an hour at the same station is the least we suggest
+MAX_CHANGE = 12 * 60
+MAX_SAME_TRAIN_HALT = 60   # the same number leaving within this time is the same train going on
+MAX_SPLIT_STOPS = 14       # stops tried when splitting one train into two tickets
+MAX_CONNECTIONS = 400      # one-change journeys sent to the page; the page says when there were more
+MAX_CONFIRMED = 1000       # but when more than that have confirmed seats, up to this many are sent
+
+
+def seat_level(train: Dict[str, Any]) -> int:
+    """0 a confirmed seat in some class, 1 RAC, 2 a waitlist you can still join, 3 no booking."""
+    seats = (train.get("availability") or {}).values()
+    for level, flag in enumerate(("is_available", "is_rac", "is_waitlist")):
+        if any(c.get(flag) for c in seats):
+            return level
+    return 3
+
+
+def _timed(train: Dict[str, Any]) -> Optional[Tuple[Dict[str, Any], datetime.datetime, datetime.datetime]]:
+    """A train with its real departure and arrival, or None when the source gives no usable times."""
+    try:
+        dep = datetime.datetime.strptime(f"{train['doj']} {train['departure_time']}", "%d-%m-%Y %H:%M")
+    except (KeyError, ValueError):
+        return None
+    minutes = parse_duration_to_minutes(train.get("duration", ""))
+    return (train, dep, dep + datetime.timedelta(minutes=minutes)) if minutes > 0 else None
+
+
+def station_km(a: str, b: str) -> Optional[float]:
+    sa, sb = STATIONS_BY_CODE.get(a), STATIONS_BY_CODE.get(b)
+    if not sa or not sb or not sa.lat or not sb.lat:
+        return None
+    return haversine_distance(sa.lat, sa.lon, sb.lat, sb.lon)
+
+
+def can_change(here: str, there: str, wait: int) -> bool:
+    """Is this wait enough to change trains? Another station must be in the same city or close by."""
+    if here == there:
+        return MIN_CHANGE <= wait <= MAX_CHANGE
+    km = station_km(here, there)
+    if km is None or (km > 15 and there not in get_cluster_station_codes(here)):
+        return False
+    return max(120, 60 + 4 * km) <= wait <= MAX_CHANGE
+
+
 class PublicSearchEngine:
     """
     Universal search engine for any origin and destination pair across India.
@@ -119,68 +161,97 @@ class PublicSearchEngine:
         doj: str,
         quota: str = "GN"
     ) -> List[CleanItinerary]:
-        """Searches direct trains between origin and destination clusters."""
+        """Direct trains between any stations of the two cities. Nothing is left out: a train
+        that stops at several stations of a city gets one card for the station typed, and a
+        second one when another station has better seats."""
         doj = normalize_date_ddmmyyyy(doj)
-        origin_stations = get_cluster_station_codes(origin_code)
-        dest_stations = get_cluster_station_codes(dest_code)
+        origins = get_cluster_station_codes(origin_code)
+        dests = get_cluster_station_codes(dest_code)
+        results = await asyncio.gather(
+            *(self.client.fetch_trains(src, dst, doj, quota) for src in origins for dst in dests), return_exceptions=True
+        )
 
-        tasks = []
-        for src in origin_stations:
-            for dst in dest_stations:
-                tasks.append(self.client.fetch_trains(src, dst, doj, quota))
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        raw_directs: List[CleanItinerary] = []
+        found: Dict[Tuple, Tuple[Dict[str, Any], datetime.datetime, datetime.datetime]] = {}
         for res in results:
-            if isinstance(res, Exception) or not res:
+            if isinstance(res, Exception):
                 continue
             for t in res:
-                dur_min = parse_duration_to_minutes(t["duration"])
-                try:
-                    dep_dt = datetime.datetime.strptime(f"{doj} {t['departure_time']}", "%d-%m-%Y %H:%M")
-                except Exception:
-                    continue
-                arr_dt = dep_dt + datetime.timedelta(minutes=dur_min)
+                timed = _timed(t)
+                if timed:
+                    found[(t["train_number"], t["from_station"], t["to_station"], timed[1])] = timed
 
-                leg = NormalizedLeg(
-                    train_number=t["train_number"],
-                    train_name=t["train_name"],
-                    from_station=t["from_station"],
-                    to_station=t["to_station"],
-                    dep_datetime=dep_dt,
-                    arr_datetime=arr_dt,
-                    duration_str=t["duration"],
-                    availability=t["availability"],
-                    fares_by_class=t["fares_by_class"],
-                )
+        def station_rank(t: Dict[str, Any]) -> int:
+            a, b = t["from_station"], t["to_station"]
+            return (origins.index(a) if a in origins else 50) + (dests.index(b) if b in dests else 50)
 
-                best_fare = min(t["fares_by_class"].values()) if t["fares_by_class"] else 0
-                best_cls = min(t["fares_by_class"], key=t["fares_by_class"].get) if t["fares_by_class"] else "None"
-                link = generate_irctc_link(t["train_number"], doj, leg.from_station, leg.to_station, best_cls, quota)
+        by_train: Dict[str, List] = {}
+        for x in found.values():
+            by_train.setdefault(x[0]["train_number"], []).append(x)
 
-                itin = CleanItinerary(
-                    itinerary_id=f"DIR-{t['train_number']}-{doj}",
-                    route_type="DIRECT",
-                    origin=leg.from_station,
-                    destination=leg.to_station,
-                    transit_hub=None,
-                    corridor_name="Direct Line",
-                    is_detour=False,
-                    detour_ratio=1.0,
-                    legs=[leg],
-                    layover_minutes=0,
-                    total_duration_minutes=dur_min,
-                    transfer_type="Direct Journey",
-                    layover_risk="None",
-                    fares_by_class=t["fares_by_class"],
-                    best_fare=best_fare,
-                    best_fare_class=best_cls,
-                    irctc_link=link,
-                )
-                raw_directs.append(itin)
+        out: List[CleanItinerary] = []
+        for options in by_train.values():
+            options.sort(key=lambda x: x[1])
+            runs: List[List] = []
+            for x in options:  # the same number again much later is another day's train
+                if runs and x[1] - runs[-1][0][1] < datetime.timedelta(hours=6):
+                    runs[-1].append(x)
+                else:
+                    runs.append([x])
+            for run in runs:
+                main = min(run, key=lambda x: (station_rank(x[0]), x[1]))
+                best = min(run, key=lambda x: (seat_level(x[0]), station_rank(x[0]), x[1]))
+                out.append(self._direct(main, run, quota))
+                if seat_level(best[0]) < seat_level(main[0]):
+                    out.append(self._direct(best, run, quota, board_at=main))
+        return out
 
-        return deduplicate_direct_routes(raw_directs)
+    @staticmethod
+    def _leg(x) -> NormalizedLeg:
+        t, dep, arr = x
+        return NormalizedLeg(
+            train_number=t["train_number"], train_name=t["train_name"],
+            from_station=t["from_station"], to_station=t["to_station"],
+            dep_datetime=dep, arr_datetime=arr, duration_str=t["duration"],
+            availability=t["availability"], fares_by_class=t["fares_by_class"],
+        )
+
+    def _direct(self, x, run: List, quota: str, board_at=None) -> CleanItinerary:
+        t, dep, arr = x
+        fares = t["fares_by_class"]
+        best_cls = min(fares, key=fares.get) if fares else "None"
+        leg = self._leg(x)
+        leg.alt_from_stations = sorted({o[0]["from_station"] for o in run} - {t["from_station"]})
+        leg.alt_to_stations = sorted({o[0]["to_station"] for o in run} - {t["to_station"]})
+        # Booking from an earlier stop and boarding later works only when this very train also
+        # calls at the traveller's station afterwards, on the way to the same place.
+        later = bool(board_at) and board_at[1] > dep and board_at[0]["to_station"] == t["to_station"]
+        here = board_at[0]["from_station"] if later else None
+        return CleanItinerary(
+            itinerary_id=f"{'PTBEYOND' if later else 'DIR'}-{t['train_number']}-{t['from_station']}-{t['to_station']}-{dep:%Y%m%d%H%M}",
+            route_type="POINT_BEYOND" if later else "DIRECT",
+            origin=here or t["from_station"],
+            destination=t["to_station"],
+            transit_hub=None,
+            corridor_name=f"Book from {t['from_station']}, board at {here}" if later else "Direct Line",
+            is_detour=False,
+            detour_ratio=1.0,
+            legs=[leg],
+            layover_minutes=0,
+            total_duration_minutes=int((arr - dep).total_seconds() // 60),
+            transfer_type="Direct Journey",
+            layover_risk="None",
+            fares_by_class=fares,
+            best_fare=fares.get(best_cls, 0),
+            best_fare_class=best_cls,
+            booking_origin=t["from_station"] if later else None,
+            boarding_station=here,
+            lifehack_type="POINT_BEYOND" if later else None,
+            lifehack_tip=(
+                f"This train has better seats when the ticket starts at {t['from_station']}. Book from there and set your boarding station to {here} on IRCTC."
+                if later else None
+            ),
+            irctc_link=generate_irctc_link(t["train_number"], t["doj"], t["from_station"], t["to_station"], best_cls, quota, boarding_stn=here),
+        )
 
     async def search_transfer_trains(
         self,
@@ -188,384 +259,129 @@ class PublicSearchEngine:
         dest_code: str,
         doj: str,
         quota: str = "GN",
-        corridor_hubs: Optional[List[CorridorHub]] = None
+        corridor_hubs: Optional[List[CorridorHub]] = None,
+        directs: Optional[List[CleanItinerary]] = None,
+        report: Optional[Dict[str, Any]] = None,
     ) -> List[CleanItinerary]:
-        """Searches 1-transfer routes through dynamically selected junction hubs."""
+        """Journeys with one change, and one train booked as two tickets when that finds seats."""
         doj = normalize_date_ddmmyyyy(doj)
         if corridor_hubs is None:
-            corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=6)
-
+            corridor_hubs = select_change_stations(origin_code, dest_code)
         if not corridor_hubs:
             return []
+        origins = get_cluster_station_codes(origin_code)[:MAX_CITY_STATIONS]
+        # The data source already returns trains to nearby stations of the city asked for.
+        dests = get_cluster_station_codes(dest_code)[:2]
+        ends = set(get_cluster_station_codes(origin_code)) | set(get_cluster_station_codes(dest_code))
 
-        origin_stations = get_cluster_station_codes(origin_code)
-        dest_stations = get_cluster_station_codes(dest_code)
-
-        raw_transfers: List[CleanItinerary] = []
-
-        # Step A: Query Leg 1 (Origin Cluster -> Hubs) concurrently
-        leg1_tasks = []
-        for hub in corridor_hubs:
-            hub_stations = get_cluster_station_codes(hub.station_code)
-            for src in origin_stations:
-                for hstn in hub_stations:
-                    leg1_tasks.append((hub, self.client.fetch_trains(src, hstn, doj, quota)))
-
-        leg1_results = await asyncio.gather(*(task for _, task in leg1_tasks), return_exceptions=True)
-
-        # Map viable Leg 1 trains per hub
-        hub_viable_leg1: Dict[str, List[Tuple[CorridorHub, Dict[str, Any], datetime.datetime, datetime.datetime, int]]] = {}
-        for (hub, _), res in zip(leg1_tasks, leg1_results):
-            if isinstance(res, Exception) or not res:
-                continue
-            for t1 in res:
-                has_viable = any(
-                    c["is_available"] or c["is_rac"] or (c["is_waitlist"] and "Chance" in c.get("prediction", ""))
-                    for c in t1["availability"].values()
-                )
-                if not has_viable:
+        async def fetch(pairs):
+            res = await asyncio.gather(*(self.client.fetch_trains(a, b, d, quota) for _h, a, b, d in pairs), return_exceptions=True)
+            out: Dict[str, Dict[Tuple, Tuple]] = {}
+            for (h, _a, _b, _d), trains in zip(pairs, res):
+                if isinstance(trains, Exception):
                     continue
+                for t in trains:
+                    x = _timed(t) if seat_level(t) < 3 else None
+                    if x:
+                        out.setdefault(h, {})[(t["train_number"], t["from_station"], t["to_station"], x[1])] = x
+            return {h: list(v.values()) for h, v in out.items()}
 
-                dur1 = parse_duration_to_minutes(t1["duration"])
-                try:
-                    dep1_dt = datetime.datetime.strptime(f"{doj} {t1['departure_time']}", "%d-%m-%Y %H:%M")
-                except Exception:
-                    continue
-                arr1_dt = dep1_dt + datetime.timedelta(minutes=dur1)
+        hubs = {h.station_code: h for h in corridor_hubs if h.station_code not in ends}
+        first = await fetch([(h, src, h, doj) for h in hubs for src in origins])
+        pairs = []
+        for h, xs in first.items():
+            days = {(x[2] + datetime.timedelta(minutes=m)).strftime("%d-%m-%Y") for x in xs for m in (0, MAX_CHANGE)}
+            pairs += [(h, h, dst, d) for dst in dests for d in sorted(days)]
+        second = await fetch(pairs)
 
-                hub_key = hub.station_code
-                if hub_key not in hub_viable_leg1:
-                    hub_viable_leg1[hub_key] = []
-                hub_viable_leg1[hub_key].append((hub, t1, dep1_dt, arr1_dt, dur1))
+        def typed(x, y) -> int:
+            a, b = x[0]["from_station"], y[0]["to_station"]
+            return (origins.index(a) if a in origins else 50) + (dests.index(b) if b in dests else 50)
 
-        # Step B: Concurrently query Leg 2 (Hubs -> Destination Cluster)
-        leg2_queries = set()
-        for hub_key, items in hub_viable_leg1.items():
-            for hub, t1, _, arr1_dt, _ in items:
-                hub_stations = get_cluster_station_codes(hub.station_code)
-                l2_dates = [arr1_dt.strftime("%d-%m-%Y"), (arr1_dt + datetime.timedelta(days=1)).strftime("%d-%m-%Y")]
-                for hstn in hub_stations:
-                    for dst in dest_stations:
-                        for l2_d in l2_dates:
-                            leg2_queries.add((hstn, dst, l2_d))
-
-        leg2_tasks = [
-            (q, self.client.fetch_trains(q[0], q[1], q[2], quota))
-            for q in leg2_queries
-        ]
-        leg2_results = await asyncio.gather(*(task for _, task in leg2_tasks), return_exceptions=True)
-
-        leg2_cache: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
-        for (q, _), res in zip(leg2_tasks, leg2_results):
-            if not isinstance(res, Exception) and res:
-                leg2_cache[q] = res
-
-        # Step C: Match connections
-        for hub_key, items in hub_viable_leg1.items():
-            for hub, t1, dep1_dt, arr1_dt, dur1 in items:
-                hub_stations = get_cluster_station_codes(hub.station_code)
-                l2_dates = [arr1_dt.strftime("%d-%m-%Y"), (arr1_dt + datetime.timedelta(days=1)).strftime("%d-%m-%Y")]
-
-                for hstn in hub_stations:
-                    for dst in dest_stations:
-                        for l2_d in l2_dates:
-                            t2_list = leg2_cache.get((hstn, dst, l2_d), [])
-                            for t2 in t2_list:
-                                has_viable_t2 = any(
-                                    c["is_available"] or c["is_rac"] or (c["is_waitlist"] and "Chance" in c.get("prediction", ""))
-                                    for c in t2["availability"].values()
-                                )
-                                if not has_viable_t2:
-                                    continue
-
-                                dur2 = parse_duration_to_minutes(t2["duration"])
-                                try:
-                                    dep2_dt = datetime.datetime.strptime(f"{t2['doj']} {t2['departure_time']}", "%d-%m-%Y %H:%M")
-                                except Exception:
-                                    continue
-                                arr2_dt = dep2_dt + datetime.timedelta(minutes=dur2)
-
-                                layover_min = int((dep2_dt - arr1_dt).total_seconds() / 60)
-
-                                same_station = (t1["to_station"] == t2["from_station"])
-                                inter_station = not same_station
-                                hub_distance_km = 0.0
-                                recommended_cab_mins = 0
-
-                                if same_station:
-                                    if not (90 <= layover_min <= 540):
-                                        continue
-                                    transfer_type = f"Same Station Transfer ({t1['to_station']})"
-                                else:
-                                    if not (210 <= layover_min <= 660):
-                                        continue
-                                    transfer_type = f"Cross-City Transfer ({t1['to_station']} \u2192 {t2['from_station']})"
-                                    stn_a = STATIONS_BY_CODE.get(t1["to_station"])
-                                    stn_b = STATIONS_BY_CODE.get(t2["from_station"])
-                                    if stn_a and stn_b:
-                                        hub_distance_km = round(haversine_distance(stn_a.lat, stn_a.lon, stn_b.lat, stn_b.lon), 1)
-                                    recommended_cab_mins = max(20, int(hub_distance_km * 2.5 + 15)) if hub_distance_km > 0 else 30
-
-                                if layover_min < 120:
-                                    layover_risk = "Tight Layover (<2 hrs)"
-                                elif layover_min > 420:
-                                    layover_risk = "Long Layover (>7 hrs)"
-                                else:
-                                    layover_risk = "Comfortable Layover"
-
-                                # Fares
-                                combined_fares = {}
-                                for cls in ["3A", "2A", "SL", "3E", "1A", "CC"]:
-                                    f1 = t1["fares_by_class"].get(cls, 0)
-                                    f2 = t2["fares_by_class"].get(cls, 0)
-                                    if f1 > 0 and f2 > 0:
-                                        combined_fares[cls] = f1 + f2
-
-                                best_fare = min(combined_fares.values()) if combined_fares else (
-                                    (min(t1["fares_by_class"].values()) if t1["fares_by_class"] else 0) +
-                                    (min(t2["fares_by_class"].values()) if t2["fares_by_class"] else 0)
-                                )
-                                best_fare_class = min(combined_fares, key=combined_fares.get) if combined_fares else "Mixed"
-
-                                leg1 = NormalizedLeg(
-                                    train_number=t1["train_number"],
-                                    train_name=t1["train_name"],
-                                    from_station=t1["from_station"],
-                                    to_station=t1["to_station"],
-                                    dep_datetime=dep1_dt,
-                                    arr_datetime=arr1_dt,
-                                    duration_str=t1["duration"],
-                                    availability=t1["availability"],
-                                    fares_by_class=t1["fares_by_class"],
-                                )
-                                leg2 = NormalizedLeg(
-                                    train_number=t2["train_number"],
-                                    train_name=t2["train_name"],
-                                    from_station=t2["from_station"],
-                                    to_station=t2["to_station"],
-                                    dep_datetime=dep2_dt,
-                                    arr_datetime=arr2_dt,
-                                    duration_str=t2["duration"],
-                                    availability=t2["availability"],
-                                    fares_by_class=t2["fares_by_class"],
-                                )
-
-                                link1 = generate_irctc_link(t1["train_number"], doj, leg1.from_station, leg2.to_station, best_fare_class, quota)
-                                itin = CleanItinerary(
-                                    itinerary_id=f"CONN-{hub.station_code}-{t1['train_number']}-{t2['train_number']}",
-                                    route_type="1_TRANSFER",
-                                    origin=leg1.from_station,
-                                    destination=leg2.to_station,
-                                    transit_hub=hub.station_code,
-                                    corridor_name=f"{hub.city} ({hub.station_code}) Corridor",
-                                    is_detour=hub.is_detour,
-                                    detour_ratio=hub.detour_ratio,
-                                    legs=[leg1, leg2],
-                                    layover_minutes=layover_min,
-                                    total_duration_minutes=dur1 + layover_min + dur2,
-                                    transfer_type=transfer_type,
-                                    layover_risk=layover_risk,
-                                    fares_by_class=combined_fares,
-                                    best_fare=best_fare,
-                                    best_fare_class=best_fare_class,
-                                    inter_station_transfer=inter_station,
-                                    hub_distance_km=hub_distance_km,
-                                    recommended_cab_mins=recommended_cab_mins,
-                                    irctc_link=link1,
-                                )
-                                raw_transfers.append(itin)
-
-        return deduplicate_transfer_routes(raw_transfers)
-
-    async def search_lifehack_routes(
-        self,
-        origin_code: str,
-        dest_code: str,
-        doj: str,
-        quota: str = "GN",
-        direct_itins: Optional[List[CleanItinerary]] = None,
-        corridor_hubs: Optional[List[CorridorHub]] = None
-    ) -> List[CleanItinerary]:
-        """
-        Discovers IRCTC lifehacks:
-        1. Same-Train Split Ticketing: Breaks journey on intermediate station on the SAME physical train
-           when direct ticket is waitlisted.
-        2. Point-Beyond Boarding: Books from originating station where General Quota has confirmed seats,
-           and sets user's station as the official boarding point.
-        """
-        doj = normalize_date_ddmmyyyy(doj)
-        lifehacks: List[CleanItinerary] = []
-        if not direct_itins:
-            return lifehacks
-
-        if corridor_hubs is None:
-            corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=4)
-
-        # 1. Same-Train Split Ticketing:
-        for dir_itin in direct_itins:
-            leg = dir_itin.legs[0]
-            tno = leg.train_number
-            tname = leg.train_name
-
-            for hub in corridor_hubs[:3]:
-                if hub.station_code == origin_code or hub.station_code == dest_code:
-                    continue
-
-                r1_task = self.client.fetch_trains(origin_code, hub.station_code, doj, quota)
-                r2_task = self.client.fetch_trains(hub.station_code, dest_code, doj, quota)
-                r1, r2 = await asyncio.gather(r1_task, r2_task, return_exceptions=True)
-
-                if isinstance(r1, Exception) or not r1 or isinstance(r2, Exception) or not r2:
-                    continue
-
-                m1 = next((t for t in r1 if t["train_number"] == tno), None)
-                m2 = next((t for t in r2 if t["train_number"] == tno), None)
-
-                if m1 and m2:
-                    common_classes = set(m1["availability"].keys()).intersection(set(m2["availability"].keys()))
-                    viable_cls = None
-                    for c in ["3A", "2A", "SL", "3E", "1A", "CC"]:
-                        if c in common_classes:
-                            a1 = m1["availability"][c]
-                            a2 = m2["availability"][c]
-                            if (a1.get("is_available") or a1.get("is_rac")) and (a2.get("is_available") or a2.get("is_rac")):
-                                viable_cls = c
-                                break
-
-                    if viable_cls:
-                        dur1 = parse_duration_to_minutes(m1["duration"])
-                        dur2 = parse_duration_to_minutes(m2["duration"])
-                        try:
-                            dep1_dt = datetime.datetime.strptime(f"{doj} {m1['departure_time']}", "%d-%m-%Y %H:%M")
-                        except Exception:
-                            continue
-                        arr1_dt = dep1_dt + datetime.timedelta(minutes=dur1)
-
-                        try:
-                            dep2_dt = datetime.datetime.strptime(f"{m2['doj']} {m2['departure_time']}", "%d-%m-%Y %H:%M")
-                        except Exception:
-                            dep2_dt = arr1_dt
-                        arr2_dt = dep2_dt + datetime.timedelta(minutes=dur2)
-
-                        combined_fares = {}
-                        for c in ["3A", "2A", "SL", "3E", "1A", "CC"]:
-                            f1 = m1["fares_by_class"].get(c, 0)
-                            f2 = m2["fares_by_class"].get(c, 0)
-                            if f1 > 0 and f2 > 0:
-                                combined_fares[c] = f1 + f2
-
-                        best_fare = min(combined_fares.values()) if combined_fares else 0
-                        best_cls = min(combined_fares, key=combined_fares.get) if combined_fares else viable_cls
-
-                        nleg1 = NormalizedLeg(
-                            train_number=tno,
-                            train_name=tname,
-                            from_station=m1["from_station"],
-                            to_station=m1["to_station"],
-                            dep_datetime=dep1_dt,
-                            arr_datetime=arr1_dt,
-                            duration_str=m1["duration"],
-                            availability=m1["availability"],
-                            fares_by_class=m1["fares_by_class"],
-                        )
-                        nleg2 = NormalizedLeg(
-                            train_number=tno,
-                            train_name=tname,
-                            from_station=m2["from_station"],
-                            to_station=m2["to_station"],
-                            dep_datetime=dep2_dt,
-                            arr_datetime=arr2_dt,
-                            duration_str=m2["duration"],
-                            availability=m2["availability"],
-                            fares_by_class=m2["fares_by_class"],
-                        )
-
-                        link = generate_irctc_link(tno, doj, m1["from_station"], m2["to_station"], best_cls, quota)
-
-                        split_itin = CleanItinerary(
-                            itinerary_id=f"SPLIT-{tno}-{hub.station_code}-{doj}",
-                            route_type="SAME_TRAIN_SPLIT",
-                            origin=m1["from_station"],
-                            destination=m2["to_station"],
-                            transit_hub=hub.station_code,
-                            corridor_name=f"Same Train #{tno} Split via {hub.station_code}",
-                            is_detour=False,
-                            detour_ratio=1.0,
-                            legs=[nleg1, nleg2],
-                            layover_minutes=0,
-                            total_duration_minutes=dur1 + dur2,
-                            transfer_type=f"Stay in Same Train (Split at {hub.station_code})",
-                            layover_risk="Zero Risk (Same Coach/Train)",
-                            fares_by_class=combined_fares,
-                            best_fare=best_fare,
-                            best_fare_class=best_cls,
-                            split_station=hub.station_code,
-                            lifehack_type="SAME_TRAIN_SPLIT",
-                            lifehack_tip=f"Same-Train Secret: Direct ticket is waitlisted, but booking Leg 1 to {hub.station_code} and Leg 2 to {dest_code} on the same train unlocks 100% confirmed berths in {viable_cls} without changing seats!",
-                            irctc_link=link
-                        )
-                        lifehacks.append(split_itin)
+        # Trains that already have a confirmed seat all the way don't need splitting.
+        whole = {(l.train_number) for it in directs or [] for l in it.legs if any(c.get("is_available") for c in l.availability.values())}
+        joined: Dict[Tuple, Tuple] = {}
+        for h, xs in first.items():
+            ys = sorted(second.get(h, []), key=lambda y: y[1])
+            starts = [y[1] for y in ys]
+            for x in xs:
+                for y in ys[bisect_left(starts, x[2]):]:
+                    wait = int((y[1] - x[2]).total_seconds() // 60)
+                    if wait > MAX_CHANGE:
                         break
-
-        # 2. Point-Beyond Discovery:
-        cluster_stations = get_cluster_station_codes(origin_code)
-        for alt_src in cluster_stations:
-            if alt_src == origin_code:
-                continue
-            alt_res = await self.client.fetch_trains(alt_src, dest_code, doj, quota)
-            for at in alt_res:
-                avail = at.get("availability", {})
-                for cls_name, cinfo in avail.items():
-                    if cinfo.get("is_available"):
-                        dur = parse_duration_to_minutes(at["duration"])
-                        try:
-                            dep_dt = datetime.datetime.strptime(f"{doj} {at['departure_time']}", "%d-%m-%Y %H:%M")
-                        except Exception:
+                    t1, t2 = x[0], y[0]
+                    here, there = t1["to_station"], t2["from_station"]
+                    level = max(seat_level(t1), seat_level(t2))
+                    split = here == there and t1["train_number"] == t2["train_number"] and wait <= MAX_SAME_TRAIN_HALT
+                    if split:
+                        if level > 1 or t1["train_number"] in whole:
                             continue
-                        arr_dt = dep_dt + datetime.timedelta(minutes=dur)
+                    elif t1["train_number"] == t2["train_number"] or not can_change(here, there, wait):
+                        continue
+                    # The same two trains can meet at several stations: keep the best seats,
+                    # then no change of station, then the stations the traveller typed.
+                    key = (t1["train_number"], x[1].date(), t2["train_number"], y[2].date(), split)
+                    rank = (level, here != there, typed(x, y), -wait if wait < 120 else wait)
+                    if key not in joined or rank < joined[key][0]:
+                        joined[key] = (rank, h, x, y, wait, split)
 
-                        nleg = NormalizedLeg(
-                            train_number=at["train_number"],
-                            train_name=at["train_name"],
-                            from_station=at["from_station"],
-                            to_station=at["to_station"],
-                            dep_datetime=dep_dt,
-                            arr_datetime=arr_dt,
-                            duration_str=at["duration"],
-                            availability=avail,
-                            fares_by_class=at["fares_by_class"],
-                        )
-                        link = generate_irctc_link(
-                            at["train_number"], doj, alt_src, dest_code, cls_name, quota, boarding_stn=origin_code
-                        )
-                        best_fare = at["fares_by_class"].get(cls_name, 0)
-                        pt_itin = CleanItinerary(
-                            itinerary_id=f"PTBEYOND-{at['train_number']}-{alt_src}-{doj}",
-                            route_type="POINT_BEYOND",
-                            origin=origin_code,
-                            destination=dest_code,
-                            transit_hub=None,
-                            corridor_name=f"Point-Beyond from {alt_src}",
-                            is_detour=False,
-                            detour_ratio=1.0,
-                            legs=[nleg],
-                            layover_minutes=0,
-                            total_duration_minutes=dur,
-                            transfer_type="Direct Travel (Origin Quota Hack)",
-                            layover_risk="None",
-                            fares_by_class=at["fares_by_class"],
-                            best_fare=best_fare,
-                            best_fare_class=cls_name,
-                            booking_origin=alt_src,
-                            boarding_station=origin_code,
-                            lifehack_type="POINT_BEYOND",
-                            lifehack_tip=f"Point-Beyond Lifehack: Book from originating station {alt_src} to tap into confirmed General Quota, and set your Boarding Station as {origin_code} on IRCTC with zero penalty!",
-                            irctc_link=link
-                        )
-                        lifehacks.append(pt_itin)
-                        break
+        # Every confirmed journey first, then RAC, then waitlisted, quickest first within each.
+        order = sorted(joined.values(), key=lambda j: (j[0][0], j[3][2] - j[2][1]))
+        confirmed = sum(1 for j in order if j[0][0] == 0)
+        room = max(MAX_CONNECTIONS, min(MAX_CONFIRMED, confirmed))
+        if report is not None:
+            report["left_out"] = max(0, len(order) - room)
+            report["left_out_confirmed"] = max(0, confirmed - room)
+        return [self._connection(hubs[h], x, y, wait, split, quota) for _r, h, x, y, wait, split in order[:room]]
 
-        return lifehacks
+    def _connection(self, hub: CorridorHub, x, y, wait: int, split: bool, quota: str) -> CleanItinerary:
+        t1, t2 = x[0], y[0]
+        here, there = t1["to_station"], t2["from_station"]
+        same = here == there
+        f1, f2 = t1["fares_by_class"], t2["fares_by_class"]
+        fares = {c: f1[c] + f2[c] for c in f1 if f1[c] > 0 and f2.get(c, 0) > 0}
+        if fares:
+            best_cls = min(fares, key=fares.get)
+            best = fares[best_cls]
+        else:  # no class on both trains; with a fare missing there is no total to show
+            best_cls, best = "Mixed", (min(f1.values()) + min(f2.values()) if f1 and f2 else 0)
+        km = 0.0 if same else round(station_km(here, there) or 0.0, 1)
+        if split:
+            transfer, risk = f"Stay in Same Train (Split at {here})", "None"
+        else:
+            transfer = f"Same Station Transfer ({here})" if same else f"Cross-City Transfer ({here} \u2192 {there})"
+            risk = "Tight Layover (<2 hrs)" if wait < 120 else "Long Layover (>7 hrs)" if wait > 420 else "Comfortable Layover"
+        link_cls = best_cls if best_cls != "Mixed" else (min(f1, key=f1.get) if f1 else "3A")
+        return CleanItinerary(
+            itinerary_id=f"{'SPLIT' if split else 'CONN'}-{here}-{there}-{t1['train_number']}-{t1['from_station']}-{x[1]:%m%d%H%M}-{t2['train_number']}-{t2['to_station']}-{y[1]:%m%d%H%M}",
+            route_type="SAME_TRAIN_SPLIT" if split else "1_TRANSFER",
+            origin=t1["from_station"],
+            destination=t2["to_station"],
+            transit_hub=hub.station_code,
+            corridor_name=f"{hub.city} ({hub.station_code}) Corridor",
+            is_detour=hub.is_detour and not split,
+            detour_ratio=1.0 if split else hub.detour_ratio,
+            legs=[self._leg(x), self._leg(y)],
+            layover_minutes=wait,
+            total_duration_minutes=int((y[2] - x[1]).total_seconds() // 60),
+            transfer_type=transfer,
+            layover_risk=risk,
+            fares_by_class=fares,
+            best_fare=best,
+            best_fare_class=best_cls,
+            inter_station_transfer=not same,
+            hub_distance_km=km,
+            recommended_cab_mins=0 if same else max(20, int(km * 2.5 + 15)),
+            split_station=here if split else None,
+            lifehack_type="SAME_TRAIN_SPLIT" if split else None,
+            lifehack_tip=(
+                f"The ticket for the whole trip isn't confirmed, but this train has seats when booked as two tickets, split at {here}. "
+                "You stay on the same train and may need to change seats there."
+                if split else None
+            ),
+            # Opens the first ticket. The second one is booked from its own class tiles.
+            irctc_link=generate_irctc_link(t1["train_number"], t1["doj"], t1["from_station"], here, link_cls, quota),
+        )
 
     async def find_vacancy_and_hops(
         self,
@@ -582,69 +398,82 @@ class PublicSearchEngine:
         doj = normalize_date_ddmmyyyy(doj)
         clean_no = "".join(filter(str.isdigit, str(train_no))) or str(train_no)
 
-        trains = await self.client.fetch_trains(origin_code, dest_code, doj, quota)
-        matched = next((t for t in trains if t["train_number"] == clean_no), None)
-
-        corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=4)
+        trains = [t for t in await self.client.fetch_trains(origin_code, dest_code, doj, quota) if t["train_number"] == clean_no]
+        # The source also returns this train at nearby stations: take the stations asked for when it stops there.
+        matched = min(trains, key=lambda t: (t["from_station"] != origin_code) + (t["to_station"] != dest_code), default=None)
         hops: List[Dict[str, Any]] = []
+        checked = 0
 
-        for hub in corridor_hubs:
-            if hub.station_code in (origin_code, dest_code):
-                continue
-            r1, r2 = await asyncio.gather(
-                self.client.fetch_trains(origin_code, hub.station_code, doj, quota),
-                self.client.fetch_trains(hub.station_code, dest_code, doj, quota),
-                return_exceptions=True
-            )
-            if isinstance(r1, Exception) or isinstance(r2, Exception) or not r1 or not r2:
-                continue
-            m1 = next((t for t in r1 if t["train_number"] == clean_no), None)
-            m2 = next((t for t in r2 if t["train_number"] == clean_no), None)
-            if not (m1 and m2):
-                continue
+        if matched:
+            src, dst = matched["from_station"], matched["to_station"]
+            stops = await self._split_stops(clean_no, src, dst, doj)
+            firsts = await asyncio.gather(*(self.client.fetch_trains(src, h, doj, quota) for h in stops), return_exceptions=True)
 
-            common_classes = set(m1["availability"].keys()).intersection(set(m2["availability"].keys()))
-            viable_cls = None
-            for c in ["3A", "2A", "SL", "3E", "1A", "CC"]:
-                if c in common_classes:
-                    a1 = m1["availability"][c]
-                    a2 = m2["availability"][c]
-                    if (a1.get("is_available") or a1.get("is_rac")) and (a2.get("is_available") or a2.get("is_rac")):
-                        viable_cls = c
-                        break
-            if not viable_cls:
-                continue
+            async def second(stop: str, res):
+                """The same train from this stop onward, on the date it really gets there."""
+                m1 = next((x for x in map(_timed, res if isinstance(res, list) else [])
+                           if x and x[0]["train_number"] == clean_no and x[0]["from_station"] == src and x[0]["to_station"] == stop), None)
+                if not m1 or seat_level(m1[0]) > 1:
+                    return None
+                latest = m1[2] + datetime.timedelta(minutes=MAX_SAME_TRAIN_HALT)
+                for day in sorted({m1[2].date(), latest.date()}):
+                    for y in map(_timed, await self.client.fetch_trains(stop, dst, day.strftime("%d-%m-%Y"), quota)):
+                        if y and y[0]["train_number"] == clean_no and y[0]["from_station"] == stop and m1[2] <= y[1] <= latest:
+                            return m1, y
+                return None
 
-            hops.append({
-                "hub_code": hub.station_code,
-                "hub_name": hub.station_name,
-                "class": viable_cls,
-                "leg1": {
-                    "from": m1["from_station"],
-                    "to": m1["to_station"],
-                    "status": m1["availability"][viable_cls]["raw_status"],
-                },
-                "leg2": {
-                    "from": m2["from_station"],
-                    "to": m2["to_station"],
-                    "status": m2["availability"][viable_cls]["raw_status"],
-                },
-            })
+            pairs = await asyncio.gather(*(second(h, r) for h, r in zip(stops, firsts)), return_exceptions=True)
+            checked = len(stops)
+            for stop, pair in zip(stops, pairs):
+                if not pair or isinstance(pair, Exception):
+                    continue
+                m1, m2 = pair[0][0], pair[1][0]
+
+                def level(cls: str) -> int:
+                    one = [0 if a.get("is_available") else 1 if a.get("is_rac") else 9
+                           for a in (m1["availability"][cls], m2["availability"][cls])]
+                    return max(one)
+
+                common = sorted((c for c in m1["availability"] if c in m2["availability"]), key=level)
+                if not common or level(common[0]) > 1:
+                    continue
+                viable_cls = common[0]
+                stn = STATIONS_BY_CODE.get(stop)
+                hops.append({
+                    "hub_code": stop,
+                    "hub_name": stn.name if stn else stop,
+                    "class": viable_cls,
+                    "confirmed": level(viable_cls) == 0,
+                    "leg1": {"from": m1["from_station"], "to": m1["to_station"], "status": m1["availability"][viable_cls]["raw_status"]},
+                    "leg2": {"from": m2["from_station"], "to": m2["to_station"], "status": m2["availability"][viable_cls]["raw_status"]},
+                })
+            hops.sort(key=lambda h: not h["confirmed"])
 
         return {
             "train_number": clean_no,
             "train_name": matched["train_name"] if matched else None,
             "found": matched is not None,
-            "from_station": origin_code,
-            "to_station": dest_code,
+            "from_station": matched["from_station"] if matched else origin_code,
+            "to_station": matched["to_station"] if matched else dest_code,
             "date": doj,
             "departure_time": matched["departure_time"] if matched else None,
             "arrival_time": matched["arrival_time"] if matched else None,
             "duration": matched["duration"] if matched else None,
             "availability": matched["availability"] if matched else {},
             "fares_by_class": matched["fares_by_class"] if matched else {},
-            "seat_hops": hops[:3],
+            "seat_hops": hops,
+            "stops_checked": checked,
         }
+
+    async def _split_stops(self, train_no: str, src: str, dst: str, doj: str) -> List[str]:
+        """Stops of this train between two stations, longest halts first (big stations have
+        their own seat quota), at most MAX_SPLIT_STOPS of them."""
+        stops = await self.client.fetch_stops(train_no, doj)
+        codes = [c for c, _h in stops]
+        if src in codes and dst in codes and codes.index(src) < codes.index(dst):
+            between = stops[codes.index(src) + 1:codes.index(dst)]
+            return [c for c, _h in sorted(between, key=lambda x: -x[1])[:MAX_SPLIT_STOPS]]
+        return [h.station_code for h in select_change_stations(src, dst)]
 
     async def search_all(
         self,
@@ -652,21 +481,14 @@ class PublicSearchEngine:
         dest_code: str,
         doj: str,
         quota: str = "GN",
-        preferred_class: Optional[str] = None
+        preferred_class: Optional[str] = None,
+        report: Optional[Dict[str, Any]] = None,
     ) -> List[CleanItinerary]:
         """Executes full search and returns scored, deduplicated itineraries."""
         doj = normalize_date_ddmmyyyy(doj)
-        corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=6)
-
-        direct_task = self.search_direct_trains(origin_code, dest_code, doj, quota)
-        transfer_task = self.search_transfer_trains(origin_code, dest_code, doj, quota, corridor_hubs)
-
-        directs, transfers = await asyncio.gather(direct_task, transfer_task)
-
-        # Discover IRCTC Lifehacks (Same-Train Split + Point-Beyond)
-        lifehacks = await self.search_lifehack_routes(origin_code, dest_code, doj, quota, directs, corridor_hubs)
-
-        combined = directs + lifehacks + transfers
+        directs = await self.search_direct_trains(origin_code, dest_code, doj, quota)
+        connections = await self.search_transfer_trains(origin_code, dest_code, doj, quota, directs=directs, report=report)
+        combined = directs + connections
         return ItineraryScorer.rank_itineraries(combined, preferred_class)
 
     async def stream_search(
@@ -681,7 +503,7 @@ class PublicSearchEngine:
         Yields direct trains immediately, then corridor updates as they are found.
         """
         doj = normalize_date_ddmmyyyy(doj)
-        corridor_hubs = select_corridor_hubs(origin_code, dest_code, max_hubs=6)
+        corridor_hubs = select_change_stations(origin_code, dest_code)
 
         yield {
             "type": "init",
@@ -704,11 +526,7 @@ class PublicSearchEngine:
         }
 
         # Step 2: Search connecting hubs and lifehacks
-        transfers_task = self.search_transfer_trains(origin_code, dest_code, doj, quota, corridor_hubs)
-        lifehacks_task = self.search_lifehack_routes(origin_code, dest_code, doj, quota, directs, corridor_hubs)
-        transfers, lifehacks = await asyncio.gather(transfers_task, lifehacks_task)
-
-        all_itins = directs + lifehacks + transfers
+        all_itins = directs + await self.search_transfer_trains(origin_code, dest_code, doj, quota, corridor_hubs, directs)
         ranked = ItineraryScorer.rank_itineraries(all_itins)
 
         confirmed_count = sum(1 for it in ranked if it.booking_confidence == "CONFIRMED")
@@ -719,7 +537,7 @@ class PublicSearchEngine:
             "total_evaluated": len(ranked),
             "confirmed_count": confirmed_count,
             "lowest_fare": lowest_fare,
-            "routes": [self._serialize_itin(it, quota=quota) for it in ranked[:80]]
+            "routes": [self._serialize_itin(it, quota=quota) for it in ranked]
         }
 
     def _serialize_itin(self, it: CleanItinerary, quota: str = "GN") -> Dict[str, Any]:

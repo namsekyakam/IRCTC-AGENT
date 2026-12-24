@@ -43,6 +43,7 @@ import { WorkspaceNav } from './components/results/WorkspaceNav';
 import { ToastProvider, useToast } from './components/Toast';
 import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
 import { searchRoutesREST, searchStations, checkSeatAlerts } from './services/api';
+import type { SearchChecked } from './services/api';
 import type { RouteItinerary, StationItem, WatchdogAlertItem } from './types';
 import { localIsoDate, localIsoDateOffset } from './utils/time';
 import { loadSeatAlerts, saveSeatAlerts, removeSeatAlert, isAlertExpired } from './utils/seatAlerts';
@@ -140,6 +141,7 @@ const MainApp: React.FC = () => {
   const [searchStatusText, setSearchStatusText] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [searchChecked, setSearchChecked] = useState<SearchChecked | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
@@ -375,6 +377,7 @@ const MainApp: React.FC = () => {
           haptic((resp.routes || []).length ? 'success' : 'warning');
           setRoutes(resp.routes || []);
           setFetchedAt(resp.fetched_at || null);
+          setSearchChecked(resp.checked || null);
         } else {
           setSearchError('The search did not return any results. Please try again.');
         }
@@ -845,6 +848,7 @@ const MainApp: React.FC = () => {
                 isSearching={isSearching}
                 searchStatusText={searchStatusText}
                 fetchedAt={fetchedAt}
+                checked={searchChecked}
                 searchError={searchError}
                 editOpen={isEditOpen}
                 onEditSearch={() => setIsEditOpen((o) => !o)}

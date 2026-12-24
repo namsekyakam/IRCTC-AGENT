@@ -69,6 +69,13 @@ export async function getPopularStations(): Promise<StationItem[]> {
   }
 }
 
+export interface SearchChecked {
+  searches: number;
+  failed: number;
+  left_out?: number;
+  left_out_confirmed?: number;
+}
+
 export interface SearchResponse {
   status: string;
   origin: string;
@@ -79,6 +86,8 @@ export interface SearchResponse {
   lowest_fare: number;
   /** When the availability data was fetched from the source (UTC ISO-8601). */
   fetched_at?: string;
+  /** Lookups made, lookups the source didn't answer, and journeys found but not sent. */
+  checked?: SearchChecked;
   routes: RouteItinerary[];
 }
 
@@ -121,6 +130,8 @@ export interface ViaChecked {
   first_confirmed: number;
   second_trains: number;
   second_confirmed: number;
+  failed?: number;
+  left_out?: number;
 }
 
 /** Journeys that go through one chosen station. viaCity: any station of that city will do. */

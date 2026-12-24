@@ -134,7 +134,7 @@ def test_no_searches_from_towns_nobody_reaches():
 def test_finds_the_same_earliest_arrivals_as_trying_every_combination():
     import itertools
     import random
-    from app.train_bus import TRAINS_ONLY_WAIT_MIN
+    from app.train_bus import MAX_WAIT_MIN
     rnd = random.Random(7)
     for _ in range(15):
         planner = TrainBusPlanner(FakeClient([]))
@@ -164,7 +164,7 @@ def test_finds_the_same_earliest_arrivals_as_trying_every_combination():
                 return
             for t in legs:
                 wait = (times(t)[0] - times(last)[1]).total_seconds() / 60
-                if t["from_station"] == last["to_station"] and 60 <= wait <= TRAINS_ONLY_WAIT_MIN:
+                if t["from_station"] == last["to_station"] and 60 <= wait <= MAX_WAIT_MIN:
                     walk(chain + [t])
 
         for t in legs:

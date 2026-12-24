@@ -4,6 +4,7 @@ Features connection pooling, in-memory TTL caching, rate-limit semaphore, and re
 """
 
 import asyncio
+import contextvars
 import logging
 import re
 import time
@@ -22,6 +23,17 @@ except ImportError:
 
 logger = logging.getLogger("IrctcAgent.Client")
 
+# What one search has asked for so far: how many lookups, how many failed, and how old the
+# oldest answer is. Lets a page say when a result is incomplete and how fresh it really is.
+_usage: contextvars.ContextVar = contextvars.ContextVar("lookup_usage", default=None)
+
+
+def start_usage() -> Dict[str, Any]:
+    """Begin counting lookups for the current request. Tasks started from it share the counts."""
+    usage = {"searches": 0, "failed": 0, "oldest": time.time()}
+    _usage.set(usage)
+    return usage
+
 
 def safe_int_fare(raw_fare: Any) -> int:
     """Safely converts fare string/int to int, default 0."""
@@ -39,7 +51,7 @@ class AsyncTrainClient:
     Optimized client that interfaces with Indian Railways live reservation engine.
     """
 
-    def __init__(self, max_concurrency: int = 15, cache_ttl_seconds: int = 900):
+    def __init__(self, max_concurrency: int = 15, cache_ttl_seconds: int = 300):
         self._ct = confirmtkt.Confirmtkt()
         self._cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
         self._semaphore = asyncio.Semaphore(max_concurrency)
@@ -74,12 +86,18 @@ class AsyncTrainClient:
         dest = dest.upper().strip()
         key = self._cache_key(src, dest, doj, quota)
 
+        usage = _usage.get()
+        if usage is not None:
+            usage["searches"] += 1
+
         # Check Cache
         now = time.time()
         async with self._lock:
             if key in self._cache:
                 timestamp, cached_trains = self._cache[key]
                 if (now - timestamp) < self._cache_ttl:
+                    if usage is not None:
+                        usage["oldest"] = min(usage["oldest"], timestamp)
                     return cached_trains
 
         async with self._semaphore:
@@ -87,15 +105,14 @@ class AsyncTrainClient:
             for attempt in range(1, retries + 1):
                 try:
                     raw_resp = await self._ct.available_trains(src, dest, doj, quota)
-                    if not raw_resp or not isinstance(raw_resp, dict):
-                        trains = []
-                    else:
-                        trains = raw_resp.get("trainBtwnStnsList") or []
+                    if not isinstance(raw_resp, dict):
+                        raise ValueError("unexpected answer from the train data source")
+                    trains = raw_resp.get("trainBtwnStnsList") or []
 
                     normalized = self._normalize_trains(trains, src, dest, doj)
 
                     async with self._lock:
-                        self._cache[key] = (now, normalized)
+                        self._cache[key] = (time.time(), normalized)
                         if len(self._cache) > self._max_entries:
                             self._prune_cache(now)
                     return normalized
@@ -105,7 +122,32 @@ class AsyncTrainClient:
                     if attempt < retries:
                         await asyncio.sleep(0.3 * attempt)
 
+            if usage is not None:
+                usage["failed"] += 1
             logger.warning(f"Could not fetch {src}->{dest} on {doj}: {last_err}")
+            return []
+
+    def has_answer(self, src: str, dest: str, doj: str, quota: str = "GN") -> bool:
+        """True when the source answered this lookup, even if the answer was "no trains"."""
+        return self._cache_key(src, dest, doj, quota) in self._cache
+
+    async def fetch_stops(self, train_no: str, doj: str) -> List[Tuple[str, int]]:
+        """The train's stops in order, as (station code, halt in minutes). Empty when unknown."""
+        try:
+            # Not the library's own train_schedule(): it rejects newer train numbers.
+            raw = await self._ct._fetch(
+                "api/trains/schedulewithintermediatestn",
+                params={"trainNo": train_no, "date": doj, "locale": "en", "session": self._ct._generate_random_hex_string()},
+                notSecured=True,
+            )
+            out = []
+            for stop in (raw or {}).get("Schedule") or []:
+                halt = re.match(r"\s*(\d+)", str(stop.get("HaltMinutes") or ""))
+                if stop.get("StationCode"):
+                    out.append((stop["StationCode"], int(halt.group(1)) if halt else 0))
+            return out
+        except Exception as e:
+            logger.warning(f"Could not fetch stops of {train_no}: {e}")
             return []
 
     def _normalize_trains(

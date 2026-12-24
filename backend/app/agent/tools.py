@@ -22,11 +22,13 @@ except ImportError:
         return fn
 
 try:
+    from app.client import start_usage
     from app.engine import PublicSearchEngine, normalize_date_ddmmyyyy
     from app.stations import search_stations, STATIONS_BY_CODE
     from app.rail_metadata import calculate_fare_breakdown
     from app.watchdog import calculate_charting_status
 except ImportError:
+    from backend.app.client import start_usage
     from backend.app.engine import PublicSearchEngine, normalize_date_ddmmyyyy
     from backend.app.stations import search_stations, STATIONS_BY_CODE
     from backend.app.rail_metadata import calculate_fare_breakdown
@@ -160,6 +162,19 @@ STATE_TO_PRIMARY_HUBS: Dict[str, List[str]] = {
 }
 
 
+MAX_CHAT_ROUTES = 60  # cards sent with one chat answer; the answer says how many there are in all
+
+
+def pick_cards(routes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The best routes in their own order, keeping room so that many connections can't push
+    direct trains out."""
+    if len(routes) <= MAX_CHAT_ROUTES:
+        return routes
+    directs = [i for i, r in enumerate(routes) if r.get("type") != "1_TRANSFER"][:MAX_CHAT_ROUTES * 2 // 3]
+    others = [i for i in range(len(routes)) if i not in set(directs)]
+    return [routes[i] for i in sorted(directs + others[:MAX_CHAT_ROUTES - len(directs)])]
+
+
 def deduplicate_routes(routes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Deduplicates itineraries based on train number, path, and departure time.
@@ -174,7 +189,7 @@ def deduplicate_routes(routes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not legs:
             continue
         leg_keys = tuple(
-            (leg.get("train_no", ""), leg.get("from_code", ""), leg.get("to_code", ""), leg.get("departure", ""))
+            (leg.get("train_no", ""), leg.get("from", ""), leg.get("to", ""), leg.get("departure", ""))
             for leg in legs
         )
         conf = r.get("booking_confidence", "WAITLIST")
@@ -303,6 +318,7 @@ async def search_trains(
                 "message": "Origin and destination stations cannot be the same."
             }
 
+        usage = start_usage()
         all_results = await asyncio.gather(*tasks)
         all_itins = [it for res_list in all_results for it in res_list]
 
@@ -319,6 +335,18 @@ async def search_trains(
         confirmed_count = sum(1 for it in deduped if it.get("booking_confidence") == "CONFIRMED")
         lowest_fare = min((it.get("best_fare", 0) for it in deduped if it.get("best_fare", 0) > 0), default=0)
 
+        notes = []
+        if usage["failed"]:
+            notes.append(
+                f"The railway data source did not answer {usage['failed']} of {usage['searches']} seat checks, "
+                "so some trains can be missing. Please ask again in a minute."
+            )
+        if not confirmed_count:
+            notes.append(
+                "No confirmed seat found with a direct train or one change. The Search page can look for confirmed "
+                "journeys with up to 5 trains: set Max trains to 3, 4 or 5."
+            )
+
         primary_src = orig_hubs[0]
         primary_dst = dest_hubs[0]
 
@@ -332,7 +360,8 @@ async def search_trains(
             "matching_routes_count": len(deduped),
             "confirmed_count": confirmed_count,
             "lowest_fare": lowest_fare,
-            "routes": deduped[:25]
+            "routes": pick_cards(deduped),
+            "note": " ".join(notes)
         }
     except Exception as e:
         logger.error(f"Search failed for {origin} -> {destination}: {e}")
@@ -461,6 +490,8 @@ async def get_multi_date_availability(
                 rac_count += 1
 
         status_label = "AVAILABLE" if confirmed_count > 0 else ("RAC" if rac_count > 0 else "WL / CLOSED")
+        if not trains_list and not _engine.client.has_answer(src, dst, d_str, quota):
+            status_label = "COULD NOT CHECK"
         summary.append({
             "date": d_str,
             "iso_date": d_obj.strftime("%Y-%m-%d"),

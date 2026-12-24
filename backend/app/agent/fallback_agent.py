@@ -804,11 +804,13 @@ class SmartFallbackAgent:
 
         found_routes = deduplicate_routes(search_res.get("routes", []))
         total_eval = search_res.get("total_evaluated", 0)
-        confirmed_cnt = sum(1 for r in found_routes if r.get("booking_confidence") == "CONFIRMED")
+        # The cards are the best ones; these totals count every option found.
+        total_found = search_res.get("matching_routes_count", len(found_routes))
+        confirmed_cnt = search_res.get("confirmed_count", 0)
         lowest_fare = min((r.get("best_fare", 0) for r in found_routes if r.get("best_fare", 0) > 0), default=0)
 
         steps.append({
-            "label": f"Evaluated {total_eval} routes. Found {len(found_routes)} matching options ({confirmed_cnt} confirmed seats).",
+            "label": f"Evaluated {total_eval} routes. Found {total_found} matching options ({confirmed_cnt} confirmed seats).",
             "type": "tool_result"
         })
 
@@ -830,18 +832,21 @@ class SmartFallbackAgent:
             date_header = f"for **{date}** (Search Window: {date_range[0]} to {date_range[1]})"
 
         reply_lines = [
-            f"### 🎯 Found {len(found_routes)} trains from `{src_code}` to `{dst_code}` {date_header}{filter_str}\n",
+            f"### 🎯 Found {total_found} options from `{src_code}` to `{dst_code}` {date_header}{filter_str}\n",
             f"• **Confirmed Available:** `{confirmed_cnt} options`",
             f"• **Lowest Fare:** `₹{lowest_fare}`",
         ]
 
         if split_hacks:
-            reply_lines.append(f"• **💡 Same-Train Split Found:** You can split seats on `{split_hacks[0]['legs'][0]['train_no']}` to get confirmed berths on the same journey!")
+            reply_lines.append(f"• **💡 Same-Train Split Found:** You can split seats on `{split_hacks[0]['legs'][0]['train_no']}` as two tickets on the same train.")
 
         if point_beyond_hacks:
-            reply_lines.append(f"• **🎫 Alternate Origin Hack:** Book from `{point_beyond_hacks[0].get('booking_origin')}` with boarding at `{src_code}` to bypass local waitlists.")
+            reply_lines.append(f"• **🎫 Alternate Origin Hack:** Book from `{point_beyond_hacks[0].get('booking_origin')}` with boarding at `{src_code}` for better seats.")
 
-        reply_lines.append("\nHere are the top ranked itineraries with real-time seat status and fare breakdown below:")
+        if search_res.get("note"):
+            reply_lines.append(f"• {search_res['note']}")
+        shown = f"the best {len(found_routes)} of {total_found}" if total_found > len(found_routes) else "all of them"
+        reply_lines.append(f"\nBelow are {shown}, with live seat status and fares:")
 
         return {
             "text": "\n".join(reply_lines),

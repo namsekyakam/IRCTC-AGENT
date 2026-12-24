@@ -29,10 +29,12 @@ load_dotenv(os.path.join(_backend_dir, ".env"))
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 try:
+    from app.client import start_usage
     from app.engine import PublicSearchEngine
     from app.train_bus import TrainBusPlanner
     from app.via import ViaStationPlanner
@@ -42,6 +44,7 @@ try:
     from app.rail_metadata import ALL_QUOTAS, TRAIN_CATEGORIES, calculate_fare_breakdown
     from app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
 except ImportError:
+    from backend.app.client import start_usage
     from backend.app.engine import PublicSearchEngine
     from backend.app.train_bus import TrainBusPlanner
     from backend.app.via import ViaStationPlanner
@@ -65,6 +68,7 @@ agent_orchestrator = IrctcAgentOrchestrator()
 cors_origins_env = os.getenv("CORS_ORIGINS", "*")
 allowed_origins = ["*"] if cors_origins_env == "*" else [o.strip() for o in cors_origins_env.split(",") if o.strip()]
 
+app.add_middleware(GZipMiddleware, minimum_size=2000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -124,7 +128,13 @@ async def universal_preflight_handler(full_path: str):
         },
     )
 
+def seat_time(usage) -> str:
+    """When the oldest seat data in this answer was read from the source."""
+    return datetime.fromtimestamp(usage["oldest"], timezone.utc).isoformat()
+
+
 engine = PublicSearchEngine()
+MAX_VIA = 400  # journeys sent for one via-station search; the page says when there were more
 train_bus_planner = TrainBusPlanner(engine.client)
 via_planner = ViaStationPlanner(engine.client)
 
@@ -210,15 +220,17 @@ async def search_routes(
         return cached
 
     try:
+        usage, report = start_usage(), {}
         ranked = await engine.search_all(
             origin_code=src,
             dest_code=dst,
             doj=norm_date,
             quota=quota,
-            preferred_class=preferred_class
+            preferred_class=preferred_class,
+            report=report,
         )
 
-        serialized = [engine._serialize_itin(it, quota=quota) for it in ranked[:60]]
+        serialized = [engine._serialize_itin(it, quota=quota) for it in ranked]
         confirmed_count = sum(1 for it in ranked if it.booking_confidence == "CONFIRMED")
         lowest_fare = min((it.best_fare for it in ranked if it.best_fare > 0), default=0)
 
@@ -230,12 +242,16 @@ async def search_routes(
             "total_evaluated": len(ranked),
             "total_confirmed": confirmed_count,
             "lowest_fare": lowest_fare,
-            # When this availability data was fetched from the source (UTC, ISO-8601).
+            # When the oldest availability data here was fetched from the source (UTC, ISO-8601).
             # Cached responses keep the original time so the UI can show real freshness.
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "fetched_at": seat_time(usage),
+            # Lookups the source didn't answer, and one-change journeys beyond what the page gets.
+            "checked": {"searches": usage["searches"], "failed": usage["failed"], **report},
             "routes": serialized
         }
-        await search_cache.set(cache_key, res_payload, ttl=300)
+        # Don't hold on to an incomplete answer: the next try may get through.
+        if not usage["failed"]:
+            await search_cache.set(cache_key, res_payload, ttl=180)
         return res_payload
     except Exception as e:
         logger.exception("Search error")
@@ -267,6 +283,7 @@ async def search_via_station(
     if cached:
         return cached
     try:
+        usage = start_usage()
         found = await via_planner.search(src, via, dst, norm_date, quota.upper(), preferred_class, whole_city=via_city)
         ranked, checked = found["itineraries"], found["checked"]
         payload = {
@@ -278,13 +295,13 @@ async def search_via_station(
             "total_evaluated": len(ranked),
             "total_confirmed": sum(1 for it in ranked if it.booking_confidence == "CONFIRMED"),
             "lowest_fare": min((it.best_fare for it in ranked if it.best_fare > 0), default=0),
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "checked": checked,
-            "routes": [engine._serialize_itin(it, quota=quota) for it in ranked[:60]],
+            "fetched_at": seat_time(usage),
+            "checked": {**checked, "failed": usage["failed"], "left_out": max(0, len(ranked) - MAX_VIA)},
+            "routes": [engine._serialize_itin(it, quota=quota) for it in ranked[:MAX_VIA]],
         }
         # Don't hold on to an incomplete answer: the next try may get through.
-        if checked["answered"] == checked["searches"]:
-            await search_cache.set(cache_key, payload, ttl=300)
+        if not usage["failed"]:
+            await search_cache.set(cache_key, payload, ttl=180)
         return payload
     except Exception as e:
         logger.exception("Via station search error")
@@ -484,9 +501,11 @@ async def get_multi_date_availability(
         for d_str in date_strs
     ]
     results = await asyncio.gather(*tasks, return_exceptions=True)
+    # An empty list can be "no trains" or a lookup that failed; only real answers are cached.
+    answered = [engine.client.has_answer(src, dst, d_str, quota) for d_str in date_strs]
 
     summary = []
-    for d_obj, d_str, trains in zip(date_objs, date_strs, results):
+    for d_obj, d_str, trains, known in zip(date_objs, date_strs, results, answered):
         if isinstance(trains, Exception) or not trains:
             trains_list = []
         else:
@@ -523,7 +542,8 @@ async def get_multi_date_availability(
             "total_direct_trains": len(trains_list),
             "confirmed_trains": confirmed_count,
             "rac_trains": rac_count,
-            "status_label": best_status,
+            "status_label": best_status if known else "UNKNOWN",
+            "unknown": not known,
             "lowest_fare": min_fare if min_fare != 999999 else 0
         })
 
@@ -533,7 +553,8 @@ async def get_multi_date_availability(
         "quota": quota,
         "dates": summary
     }
-    await multidate_cache.set(md_cache_key, response_data, ttl=300)
+    if all(answered):
+        await multidate_cache.set(md_cache_key, response_data, ttl=180)
     return response_data
 
 
@@ -636,6 +657,8 @@ async def vacancy_finder(
         return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
     try:
         result = await engine.find_vacancy_and_hops(train_no, src, dst, norm_date, quota)
+        if not result.get("found") and not engine.client.has_answer(src, dst, norm_date, quota):
+            return JSONResponse(status_code=503, content={"status": "error", "message": "The railway data source did not answer. Please try again in a minute."})
         if result.get("found") and result.get("departure_time"):
             result["charting_status"] = calculate_charting_status(result["departure_time"], norm_date)
         else:
@@ -673,17 +696,20 @@ async def train_bus_search(
     if cached:
         return cached
     try:
+        usage = start_usage()
         result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs)
         payload = {
             "status": "success",
             "origin": src,
             "destination": dst,
             "date": norm_date,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "fetched_at": seat_time(usage),
             **result,
         }
+        payload["checked"] = {**(result.get("checked") or {}), "failed": usage["failed"]}
         # Emergency results go stale fast (seats sell out), so keep them for one minute.
-        await search_cache.set(cache_key, payload, ttl=60 if mode == "emergency" else 300)
+        if not usage["failed"]:
+            await search_cache.set(cache_key, payload, ttl=60 if mode == "emergency" else 180)
         return payload
     except Exception as e:
         logger.exception("Train + bus search error")

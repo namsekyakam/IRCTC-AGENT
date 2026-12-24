@@ -207,7 +207,7 @@ def _nearest_junction(end, other, direct: float):
             continue
         near = haversine_distance(end.lat, end.lon, s.lat, s.lon)
         rest = haversine_distance(s.lat, s.lon, other.lat, other.lon)
-        if near < 35 or near > 150 or rest < 80 or near + rest > direct + max(60, 0.1 * direct):
+        if near < 25 or near > 150 or rest < 25 or near + rest > direct + max(60, 0.1 * direct):
             continue
         if best is None or near < best[0]:
             best = (near, s, near + rest)
@@ -221,18 +221,23 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
     if not o or not d:
         return []
     direct = haversine_distance(o.lat, o.lon, d.lat, d.lon)
-    if direct < 150:
+    if direct < 60:
         return []
+    # On a short trip the useful junctions are closer in and need not be big ones.
+    short = direct < 300
+    nearest = max(25.0, min(80.0, 0.2 * direct))
+    if short:
+        max_detour = max(max_detour, 1.6)
     skip = {c for c in (o.cluster_id, d.cluster_id) if c}
     found = []
     seen = set()
-    for code in dict.fromkeys(RAIL_HUBS):
+    for code in dict.fromkeys(list(RAIL_HUBS) + (FEEDER_HUBS if short else [])):
         s = STATIONS_BY_CODE.get(code)
         if not s or code in (o.code, d.code) or (s.cluster_id and s.cluster_id in skip):
             continue
         d1 = haversine_distance(o.lat, o.lon, s.lat, s.lon)
         d2 = haversine_distance(s.lat, s.lon, d.lat, d.lon)
-        if d1 < 80 or d2 < 80:
+        if d1 < nearest or d2 < nearest:
             continue
         ratio = (d1 + d2) / direct
         if ratio > max_detour:
@@ -268,3 +273,13 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
             s, km = hit
             extra.append(CorridorHub(s.code, s.name, s.city, s.state, round(km / direct, 3), round(km, 1), "PRIMARY", False))
     return extra + picked[:max(0, max_hubs - len(extra))]
+
+
+def select_change_stations(origin_code: str, destination_code: str) -> List[CorridorHub]:
+    """Where to look for a change of train: up to 8 big junctions spread along the way, plus up
+    to 6 junctions nearest the straight line."""
+    picked = select_rail_hubs(origin_code, destination_code, max_hubs=8)
+    codes = {h.station_code for h in picked}
+    # That list pads itself with far-off junctions (Bhopal for Surat to Mumbai): leave those out.
+    near = [h for h in select_corridor_hubs(origin_code, destination_code, max_hubs=6) if h.detour_ratio <= 2]
+    return picked + [h for h in near if h.station_code not in codes]

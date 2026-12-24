@@ -35,6 +35,7 @@ from fastapi.staticfiles import StaticFiles
 try:
     from app.engine import PublicSearchEngine
     from app.train_bus import TrainBusPlanner
+    from app.via import ViaStationPlanner
     from app.stations import STATIONS_DATA, search_stations
     from app.cache import search_cache, schedule_cache, multidate_cache
     from app.watchdog import watchdog_manager, calculate_charting_status
@@ -43,6 +44,7 @@ try:
 except ImportError:
     from backend.app.engine import PublicSearchEngine
     from backend.app.train_bus import TrainBusPlanner
+    from backend.app.via import ViaStationPlanner
     from backend.app.stations import STATIONS_DATA, search_stations
     from backend.app.cache import search_cache, schedule_cache, multidate_cache
     from backend.app.watchdog import watchdog_manager, calculate_charting_status
@@ -124,6 +126,7 @@ async def universal_preflight_handler(full_path: str):
 
 engine = PublicSearchEngine()
 train_bus_planner = TrainBusPlanner(engine.client)
+via_planner = ViaStationPlanner(engine.client)
 
 
 @app.get("/api/health")
@@ -236,6 +239,55 @@ async def search_routes(
         return res_payload
     except Exception as e:
         logger.exception("Search error")
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
+@app.get("/api/search/via")
+async def search_via_station(
+    from_stn: str = Query(..., alias="from", description="Origin station code"),
+    via_stn: str = Query(..., alias="via", description="Station where the traveller wants to change trains"),
+    to_stn: str = Query(..., alias="to", description="Destination station code"),
+    date: str = Query(..., description="Journey date"),
+    quota: str = Query("GN", description="Quota code"),
+    preferred_class: Optional[str] = Query(None, alias="class", description="Preferred class code"),
+    via_city: bool = Query(False, description="Any station of the via city will do"),
+):
+    """Journeys that go through one chosen station, confirmed seats first."""
+    src, via, dst = (c.upper().strip() for c in (from_stn, via_stn, to_stn))
+    if src == dst:
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Origin and destination stations cannot be the same."})
+    if via in (src, dst):
+        return JSONResponse(status_code=400, content={"status": "error", "message": "The via station must be different from where you start and finish."})
+    norm_date = normalize_date_ddmmyyyy(date)
+    date_err = journey_date_error(norm_date)
+    if date_err:
+        return JSONResponse(status_code=400, content={"status": "error", "message": date_err})
+    cache_key = f"via:{src}:{via}:{int(via_city)}:{dst}:{norm_date}:{quota.upper()}:{preferred_class or 'ALL'}"
+    cached = await search_cache.get(cache_key)
+    if cached:
+        return cached
+    try:
+        found = await via_planner.search(src, via, dst, norm_date, quota.upper(), preferred_class, whole_city=via_city)
+        ranked, checked = found["itineraries"], found["checked"]
+        payload = {
+            "status": "success",
+            "origin": src,
+            "via": via,
+            "destination": dst,
+            "date": norm_date,
+            "total_evaluated": len(ranked),
+            "total_confirmed": sum(1 for it in ranked if it.booking_confidence == "CONFIRMED"),
+            "lowest_fare": min((it.best_fare for it in ranked if it.best_fare > 0), default=0),
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "checked": checked,
+            "routes": [engine._serialize_itin(it, quota=quota) for it in ranked[:60]],
+        }
+        # Don't hold on to an incomplete answer: the next try may get through.
+        if checked["answered"] == checked["searches"]:
+            await search_cache.set(cache_key, payload, ttl=300)
+        return payload
+    except Exception as e:
+        logger.exception("Via station search error")
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 

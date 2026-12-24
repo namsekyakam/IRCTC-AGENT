@@ -11,6 +11,8 @@ interface QuickFiltersProps {
   activeCount: number;
   /** Classes that appear in the current results. */
   classes: string[];
+  /** Via station search always has two trains, so the choice of how many is left out. */
+  hideMaxTrains?: boolean;
 }
 
 const TIMES: { id: ResultFilters['departure']; label: string; icon: React.ElementType; title: string }[] = [
@@ -29,7 +31,7 @@ const chip = (on: boolean) =>
 const Divider = () => <span className="shrink-0 w-px h-6 bg-[var(--rw-border)]" aria-hidden="true" />;
 
 /** One-tap filters in a row above the results, travel-site style. "All filters" opens the full panel. */
-export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onMore, onReset, activeCount, classes }) => {
+export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onMore, onReset, activeCount, classes, hideMaxTrains = false }) => {
   const set = <K extends keyof ResultFilters>(k: K, v: ResultFilters[K]) => onChange({ ...value, [k]: v });
 
   return (
@@ -57,9 +59,13 @@ export const QuickFilters: React.FC<QuickFiltersProps> = ({ value, onChange, onM
           </button>
         );
       })}
-      <Divider />
-      <span className="shrink-0 text-[13px] font-semibold text-[var(--rw-muted)]">Max trains</span>
-      {[1, 2, 3, 4, 5].map((n) => {
+      {!hideMaxTrains && (
+        <>
+          <Divider />
+          <span className="shrink-0 text-[13px] font-semibold text-[var(--rw-muted)]">Max trains</span>
+        </>
+      )}
+      {(hideMaxTrains ? [] : [1, 2, 3, 4, 5]).map((n) => {
         const on = value.maxLegs === n;
         return (
           <button

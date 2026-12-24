@@ -3,6 +3,7 @@ import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront, 
 import { haptic } from '../../utils/haptics';
 import type { MultiDateItem, RouteItinerary, StationItem, TrainBusChecked, TrainBusJourney } from '../../types';
 import { getMultiDateAvailability, getTrainBus, searchStations } from '../../services/api';
+import type { ViaChecked } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
@@ -54,6 +55,11 @@ interface ResultsWorkspaceProps extends ResultCardHandlers {
   editPanel: React.ReactNode;
   onSelectDate: (iso: string) => void;
   onRefresh: () => void;
+  /** Via station search: every option goes through this station. */
+  viaStation?: StationItem | null;
+  viaChecked?: ViaChecked | null;
+  /** Opens the normal search for the same trip, when nothing works through the chosen station. */
+  onSearchAnyStation?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -67,7 +73,9 @@ const DateSelector: React.FC<{
   quota: string;
   disabled: boolean;
   onSelect: (iso: string) => void;
-}> = ({ fromCode, toCode, selected, quota, disabled, onSelect }) => {
+  /** The summaries count direct trains, which a via station search doesn't show. */
+  hideSummaries?: boolean;
+}> = ({ fromCode, toCode, selected, quota, disabled, onSelect, hideSummaries = false }) => {
   const [summaries, setSummaries] = useState<Record<string, MultiDateItem>>({});
 
   const dates = useMemo(() => {
@@ -87,6 +95,7 @@ const DateSelector: React.FC<{
   useEffect(() => {
     let cancelled = false;
     setSummaries({});
+    if (hideSummaries) return;
     const startIso = dates[0];
     const p = startIso.split('-');
     getMultiDateAvailability(fromCode, toCode, `${p[2]}-${p[1]}-${p[0]}`, 5, quota)
@@ -102,7 +111,7 @@ const DateSelector: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [fromCode, toCode, quota, dates]);
+  }, [fromCode, toCode, quota, dates, hideSummaries]);
 
   const summaryText = (d?: MultiDateItem): string | null => {
     if (!d) return null;
@@ -238,6 +247,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     editPanel,
     onSelectDate,
     onRefresh,
+    viaStation = null,
+    viaChecked = null,
+    onSearchAnyStation,
     ...handlers
   } = props;
 
@@ -453,6 +465,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
 
   const quotaName = IRCTC_QUOTAS.find((q) => q.code === quota)?.label.replace(/\s*\(.*\)$/, '').replace(/\s+Quota$/i, '') || quota;
   const routeLine = `${prettyStation(fromStation?.name) || fromStation?.code || ''} → ${prettyStation(toStation?.name) || toStation?.code || ''}`;
+  const viaName = viaStation ? prettyStation(viaStation.name) || viaStation.code : '';
 
   const segBtn = (id: RouteView, label: string) => (
     <button
@@ -537,7 +550,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           <div className="min-w-0">
             <p className="text-[15px] font-semibold text-[var(--rw-text)] truncate">
               {fromStation?.code} <ArrowRight className="inline w-3.5 h-3.5 mx-0.5 text-[var(--rw-primary)]" aria-label="to" /> {toStation?.code}
-              <span className="font-normal text-[var(--rw-muted)]"> · {routeLine}</span>
+              <span className="font-normal text-[var(--rw-muted)]"> · {viaStation ? `via ${viaName}` : routeLine}</span>
             </p>
             <p className="text-[13px] text-[var(--rw-muted)] truncate">
               {shortDate(journeyDate) || formatLongDate(journeyDate)} · {classLabel(searchClass)} · {quotaName}
@@ -555,6 +568,24 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           title={editOpen ? 'Close search editor' : 'Click to edit your search'}
           className="w-full text-left hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-6 gap-y-3 rounded-xl hover:bg-[var(--rw-bg)] -mx-2 px-2 py-1 transition-colors"
         >
+          {viaStation ? (
+            <div className="flex items-center gap-4 min-w-0 flex-[3_1_440px]">
+              {[['From', fromStation], ['Via', viaStation], ['To', toStation]].map(([label, s], i) => {
+                const stn = s as StationItem | null;
+                return (
+                  <React.Fragment key={label as string}>
+                    {i > 0 && <ArrowRight className="w-5 h-5 shrink-0 text-[var(--rw-primary)]" aria-hidden="true" />}
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[13px] text-[var(--rw-muted)] mb-0.5">
+                        {label as string} · {stn?.code}
+                      </span>
+                      <span className="block text-[15px] sm:text-[16px] font-semibold leading-snug text-[var(--rw-text)] line-clamp-2">{prettyStation(stn?.name)}</span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ) : (
           <div className="flex items-center gap-4 min-w-0 flex-[3_1_440px]">
             {summaryField({ label: "From", className: "flex-1", children: <>
               {station({ s: fromStation })}
@@ -564,6 +595,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
               {station({ s: toStation })}
             </> })}
           </div>
+          )}
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
           {summaryField({ label: "Travel date", className: "flex-[1_1_120px]", children: <>
             {shortDate(journeyDate) || formatLongDate(journeyDate)}
@@ -593,7 +625,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       {/* 3. Heading and data freshness */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-7 sm:mt-8 mb-4">
         <div>
-          <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[var(--rw-text)] leading-tight">Choose your train</h1>
+          <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[var(--rw-text)] leading-tight">{viaStation ? `Trains via ${viaName}` : 'Choose your train'}</h1>
           <p className="text-[14px] text-[var(--rw-muted)] mt-1" aria-live="polite">
             {isSearching
               ? `Searching ${routeLine}…`
@@ -630,6 +662,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           quota={quota}
           disabled={isSearching}
           onSelect={onSelectDate}
+          hideSummaries={!!viaStation}
         />
       )}
 
@@ -644,6 +677,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           }}
           activeCount={activeFilterCount}
           classes={classesInResults}
+          hideMaxTrains={!!viaStation}
         />
       </div>
       <div>
@@ -652,9 +686,9 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Route type">
           {segBtn('BEST', 'Best options')}
           {segBtn('CONFIRMED', 'Confirmed')}
-          {segBtn('DIRECT', 'Direct')}
-          {filters.maxLegs !== 1 && segBtn('CHANGE', '1 change')}
-          {filters.maxLegs >= 3 && segBtn('MORE', `Up to ${filters.maxLegs} trains`)}
+          {!viaStation && segBtn('DIRECT', 'Direct')}
+          {!viaStation && filters.maxLegs !== 1 && segBtn('CHANGE', '1 change')}
+          {!viaStation && filters.maxLegs >= 3 && segBtn('MORE', `Up to ${filters.maxLegs} trains`)}
         </div>
         <div className="flex gap-2">
           <label className="flex-1 md:flex-none flex items-center gap-2 h-10 pl-3.5 pr-2 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] min-w-0">
@@ -674,7 +708,27 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       </div>
 
       {/* 6. Results list */}
-      {!isSearching && !searchError && view !== 'MORE' && routes.length > 0 && (
+      {viaStation && !isSearching && !searchError && routes.length > 0 && counts.CONFIRMED === 0 && (
+        <div className="mb-4 rounded-2xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <Route className="w-5 h-5 shrink-0 text-[var(--rw-amber)]" aria-hidden="true" />
+          <p className="flex-1 text-[14px] text-[var(--rw-text)]">
+            {routes.some(hasConfirmedSeats) ? (
+              <b>There are confirmed journeys via {viaName}, but your class or filters hide them.</b>
+            ) : (
+              <>
+                <b>No confirmed journey via {viaName} on this date.</b> The options below are RAC or waitlist on at least one train. Try another date, or let us
+                pick the station.
+              </>
+            )}
+          </p>
+          {onSearchAnyStation && !routes.some(hasConfirmedSeats) && (
+            <button type="button" onClick={onSearchAnyStation} className="rw-btn-primary shrink-0 h-10 px-4 rounded-xl text-[14px] font-semibold">
+              Search any station
+            </button>
+          )}
+        </div>
+      )}
+      {!viaStation && !isSearching && !searchError && view !== 'MORE' && routes.length > 0 && (
         <MoreChangesHint
           maxLegs={filters.maxLegs}
           noConfirmed={counts.CONFIRMED === 0}
@@ -738,11 +792,20 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         ) : shown.length === 0 ? (
           <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
             <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">
-              {routes.length === 0 ? 'No trains found for this date' : 'No options match your filters'}
+              {routes.length > 0 ? 'No options match your filters' : viaStation ? `No journey found via ${viaName}` : 'No trains found for this date'}
             </h2>
             <p className="mt-1 text-[14px] text-[var(--rw-muted)]">
-              {routes.length === 0 ? 'Try another date above, or edit your search.' : 'Try fewer filters or a different route type.'}
+              {routes.length > 0
+                ? 'Try fewer filters or a different route type.'
+                : viaStation
+                ? viaCheckedText(viaChecked, viaName, prettyStation(fromStation?.name), prettyStation(toStation?.name))
+                : 'Try another date above, or edit your search.'}
             </p>
+            {routes.length === 0 && viaStation && onSearchAnyStation && (
+              <button type="button" onClick={onSearchAnyStation} className="mt-4 rw-btn-primary">
+                Search any station
+              </button>
+            )}
             {routes.length > 0 && (
               <button
                 type="button"
@@ -794,7 +857,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         </span>
       </footer>
 
-      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={applyFilters} onClose={() => setFiltersOpen(false)} />
+      <FiltersPanel open={filtersOpen} value={filters} baseClass={searchClass} hubs={hubs} onApply={applyFilters} onClose={() => setFiltersOpen(false)} viaSearch={!!viaStation} />
 
       {compareItems.length >= 2 && (
         <CompareTray items={compareItems} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClear={() => setCompareIds([])} />
@@ -944,6 +1007,16 @@ const MoreChangesList: React.FC<{
     </>
   );
 };
+
+/** Says which part of a via-station journey is missing, so the traveller knows what to change. */
+function viaCheckedText(c: ViaChecked | null, via: string, from: string, to: string): string {
+  if (!c) return 'Try another date above, or a different station.';
+  if (c.answered < c.searches) return 'The railway data source did not answer every search, so this result is incomplete. Please search again in a minute.';
+  if (c.first_trains === 0 && c.second_trains === 0) return `We found no trains to or from ${via} for this trip on this date. Try another date above, or a bigger junction nearby.`;
+  if (c.first_trains === 0) return `No train goes from ${from} to ${via} on this date. Try another date above, or a different station.`;
+  if (c.second_trains === 0) return `Trains reach ${via}, but none goes on to ${to} that day or the next. Try a different station.`;
+  return `Trains run on both parts, but their seats are full or the timings don't connect at ${via}. Try another date above, or a different station.`;
+}
 
 /** Plain words for what the longer search checked, so an empty result is never silent. */
 function checkedText(c?: TrainBusChecked): string {

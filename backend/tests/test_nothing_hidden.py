@@ -145,3 +145,22 @@ def test_change_stations_keep_the_ones_on_the_straight_line():
         assert {h.station_code for h in select_corridor_hubs(a, b) if h.detour_ratio <= 2} <= picked
         assert len(picked) <= 14
     assert all(h.detour_ratio <= 2 for h in select_change_stations("ST", "BCT"))
+
+
+def test_max_trains_4_lists_four_train_journeys_even_when_three_is_as_quick():
+    a = train("1", "NZM", "MTJ", D1, "05:00", "02:00", SL=("AVAILABLE-1", 100))
+    b = train("2", "MTJ", "JP", D1, "09:00", "03:00", SL=("AVAILABLE-1", 100))
+    c = train("3", "JP", "KOTA", D1, "14:00", "03:00", SL=("AVAILABLE-1", 100))
+    d = train("4", "KOTA", "NMH", D1, "20:00", "04:00", SL=("AVAILABLE-1", 100))
+    e = train("5", "MTJ", "KOTA", D1, "09:30", "06:00", SL=("AVAILABLE-1", 100))
+    out = asyncio.run(TrainBusPlanner(Client([a, b, c, d, e])).search("NZM", "NMH", D1, mode="trains", max_legs=5))
+    assert sorted([l["train_no"] for l in j["legs"]] for j in out["journeys"]) == [["1", "2", "3", "4"], ["1", "5", "4"]]
+
+
+def test_seat_finder_allows_a_different_class_on_each_part():
+    c = Client([train("7", "NZM", "NMH", D1, "05:00", "12:00", SL=("GNWL50/WL20", 400)),
+                train("7", "NZM", "KOTA", D1, "05:00", "06:00", SL=("AVAILABLE-5", 200), _1A=("GNWL2/WL1", 900)),
+                train("7", "KOTA", "NMH", D1, "11:10", "05:50", SL=("GNWL9/WL8", 200), _1A=("AVAILABLE-1", 900))])
+    c.stops = [("NZM", 0), ("KOTA", 10), ("NMH", 0)]
+    hop = asyncio.run(PublicSearchEngine(c).find_vacancy_and_hops("7", "NZM", "NMH", D1))["seat_hops"][0]
+    assert (hop["confirmed"], hop["leg1"]["class"], hop["leg2"]["class"]) == (True, "SL", "1A")

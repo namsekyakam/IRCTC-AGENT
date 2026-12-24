@@ -378,8 +378,16 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       if (filters.maxDurationHours > 0 && j.total_minutes > filters.maxDurationHours * 60) return false;
       if (q && !j.legs.some((l) => l.mode === 'train' && (l.train_no.toLowerCase().includes(q) || l.train_name.toLowerCase().includes(q)))) return false;
       return true;
-    });
-  }, [more, moreKey, routes, filters]);
+    }).sort((a, b) =>
+      sortBy === 'DURATION'
+        ? a.total_minutes - b.total_minutes
+        : sortBy === 'FARE'
+        ? (a.train_fare || 1e9) - (b.train_fare || 1e9)
+        : sortBy === 'DEPARTURE'
+        ? a.dep.localeCompare(b.dep)
+        : a.rank - b.rank
+    );
+  }, [more, moreKey, routes, filters, sortBy]);
   const moreLoading = filters.maxLegs >= 3 && (!more || more.key !== moreKey || more.loading);
 
   // Filters apply straight away. Asking for 3 or more trains opens their tab, where the
@@ -773,6 +781,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             loading={moreLoading}
             error={more?.error}
             checked={more?.checked}
+            key={filters.maxLegs}
             maxLegs={filters.maxLegs}
             journeys={moreJourneys}
             expandedId={expandedId}
@@ -965,6 +974,7 @@ const MoreChangesList: React.FC<{
   handlers: Omit<ResultCardHandlers, 'onOpenExportShare'>;
 }> = ({ loading, error, checked, maxLegs, journeys, expandedId, onToggle, onRetry, handlers }) => {
   const [visible, setVisible] = useState(10);
+  const [size, setSize] = useState(0); // 0 = every number of trains
   if (loading) {
     return (
       <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] px-4 sm:px-5 py-3.5 space-y-2.5">
@@ -996,7 +1006,7 @@ const MoreChangesList: React.FC<{
   if (journeys.length === 0) {
     return (
       <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
-        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No extra confirmed journeys found</h2>
+        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No extra confirmed journey with up to {maxLegs} trains</h2>
         <p className="mt-1 text-[14px] text-[var(--rw-muted)] max-w-[640px] mx-auto">{checkedText(checked)}</p>
         <button type="button" onClick={onRetry} className="mt-4 rw-btn-secondary h-10 px-5 rounded-xl text-[14px] font-semibold">
           Search again
@@ -1004,10 +1014,45 @@ const MoreChangesList: React.FC<{
       </div>
     );
   }
+  // Say what each extra train brings, so going from 3 to 4 or 5 never looks like nothing happened.
+  const all = journeys;
+  const sizes = Array.from({ length: maxLegs - 1 }, (_, i) => i + 2)
+    .map((n) => ({ n, count: all.filter((j) => j.leg_count === n).length }))
+    .filter((s) => s.n >= 3 || s.count > 0);
+  const list = size && sizes.some((s) => s.n === size && s.count > 0) ? all.filter((j) => j.leg_count === size) : all;
+  const none = sizes.filter((s) => s.count === 0).map((s) => s.n);
   return (
     <>
       <IncompleteNotice checked={checked} onRetry={onRetry} />
-      {journeys.slice(0, visible).map((j, idx) => (
+      <div>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Number of trains">
+          {[{ n: 0, count: all.length }, ...sizes].map((s) => (
+            <button
+              key={s.n}
+              type="button"
+              aria-pressed={size === s.n}
+              disabled={s.count === 0}
+              onClick={() => {
+                setSize(s.n);
+                setVisible(10);
+              }}
+              className={`m-press shrink-0 h-9 px-3.5 rounded-full border text-[13px] transition disabled:opacity-60 ${
+                size === s.n
+                  ? 'border-[var(--rw-primary)] bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] font-semibold'
+                  : 'border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-text)] hover:border-[var(--rw-primary)]'
+              }`}
+            >
+              {s.n ? `${s.n} trains` : 'All'} · {s.count}
+            </button>
+          ))}
+        </div>
+        {none.length > 0 && (
+          <p className="mt-2 text-[13px] text-[var(--rw-muted)]" role="status">
+            We checked, and found no confirmed journey with exactly {none.join(' or ')} trains on this date.
+          </p>
+        )}
+      </div>
+      {list.slice(0, visible).map((j, idx) => (
         <div key={j.id} className="m-rise" style={{ '--i': Math.min(idx % 10, 8) } as React.CSSProperties}>
           <MixedResultCard
             journey={j}
@@ -1021,13 +1066,13 @@ const MoreChangesList: React.FC<{
           />
         </div>
       ))}
-      {visible < journeys.length && (
+      {visible < list.length && (
         <div className="flex flex-col items-center gap-1.5 pt-2">
           <button type="button" onClick={() => setVisible((v) => v + 10)} className="rw-btn-secondary h-10 px-6 rounded-xl text-[14px] font-semibold">
             Show more options
           </button>
           <span className="text-[12px] text-[var(--rw-muted)]">
-            Showing {Math.min(visible, journeys.length)} of {journeys.length}
+            Showing {Math.min(visible, list.length)} of {list.length}
           </span>
         </div>
       )}

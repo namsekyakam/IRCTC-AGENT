@@ -429,23 +429,28 @@ class PublicSearchEngine:
                     continue
                 m1, m2 = pair[0][0], pair[1][0]
 
-                def level(cls: str) -> int:
-                    one = [0 if a.get("is_available") else 1 if a.get("is_rac") else 9
-                           for a in (m1["availability"][cls], m2["availability"][cls])]
-                    return max(one)
+                def level(m, cls: str) -> int:
+                    a = m["availability"].get(cls) or {}
+                    return 0 if a.get("is_available") else 1 if a.get("is_rac") else 9
 
-                common = sorted((c for c in m1["availability"] if c in m2["availability"]), key=level)
-                if not common or level(common[0]) > 1:
+                # The best seats on each part; one class for both parts when that is as good.
+                classes = min(
+                    ((a, b) for a in m1["availability"] for b in m2["availability"]),
+                    key=lambda p: (max(level(m1, p[0]), level(m2, p[1])), p[0] != p[1],
+                                   m1["fares_by_class"].get(p[0], 1e6) + m2["fares_by_class"].get(p[1], 1e6)),
+                    default=None,
+                )
+                if not classes or max(level(m1, classes[0]), level(m2, classes[1])) > 1:
                     continue
-                viable_cls = common[0]
+                c1, c2 = classes
                 stn = STATIONS_BY_CODE.get(stop)
                 hops.append({
                     "hub_code": stop,
                     "hub_name": stn.name if stn else stop,
-                    "class": viable_cls,
-                    "confirmed": level(viable_cls) == 0,
-                    "leg1": {"from": m1["from_station"], "to": m1["to_station"], "status": m1["availability"][viable_cls]["raw_status"]},
-                    "leg2": {"from": m2["from_station"], "to": m2["to_station"], "status": m2["availability"][viable_cls]["raw_status"]},
+                    "class": c1,
+                    "confirmed": max(level(m1, c1), level(m2, c2)) == 0,
+                    "leg1": {"from": m1["from_station"], "to": m1["to_station"], "class": c1, "status": m1["availability"][c1]["raw_status"]},
+                    "leg2": {"from": m2["from_station"], "to": m2["to_station"], "class": c2, "status": m2["availability"][c2]["raw_status"]},
                 })
             hops.sort(key=lambda h: not h["confirmed"])
 

@@ -46,6 +46,24 @@ def safe_int_fare(raw_fare: Any) -> int:
         return 0
 
 
+def seat_kind(raw_status: Any) -> str:
+    """Reads a seat status from the source: "available", "rac", "waitlist", "regret" or "" when unknown."""
+    s = str(raw_status or "").upper().strip()
+    # Check waitlist/RAC/regret quota codes FIRST: some upstream statuses
+    # (e.g. "PQWL 6/AVAILABLE") loosely contain the word AVAILABLE while the
+    # berth is actually still waitlisted, so a naive substring match on
+    # "AVAILABLE" alone would misreport a waitlisted seat as confirmed.
+    if re.search(r"(GN|PQ|RL|CK|TQ|RS|DQ)?WL\s*-?\d", s):
+        return "waitlist"
+    if "REGRET" in s or "NOT AVAILABLE" in s:
+        return "regret"
+    if "RAC" in s:
+        return "rac"
+    if re.match(r"^AVAILABLE[-\s]?\d*$", s) or s.startswith("CURR_AVBL"):
+        return "available"
+    return ""
+
+
 class AsyncTrainClient:
     """
     Optimized client that interfaces with Indian Railways live reservation engine.
@@ -178,34 +196,15 @@ class AsyncTrainClient:
                 if fare_int > 0:
                     fares_by_class[cls_code] = fare_int
 
-                is_avail = False
-                is_rac = False
-                is_wl = False
-                is_regret = False
-
-                upper_status = raw_status.upper().strip()
-
-                # Check waitlist/RAC/regret quota codes FIRST: some upstream statuses
-                # (e.g. "PQWL 6/AVAILABLE") loosely contain the word AVAILABLE while the
-                # berth is actually still waitlisted, so a naive substring match on
-                # "AVAILABLE" alone would misreport a waitlisted seat as confirmed.
-                if re.search(r"(GN|PQ|RL|CK|TQ|RS|DQ)?WL\s*-?\d", upper_status):
-                    is_wl = True
-                elif "REGRET" in upper_status or "NOT AVAILABLE" in upper_status:
-                    is_regret = True
-                elif "RAC" in upper_status:
-                    is_rac = True
-                elif re.match(r"^AVAILABLE[-\s]?\d*$", upper_status) or upper_status.startswith("CURR_AVBL"):
-                    is_avail = True
-
+                kind = seat_kind(raw_status)
                 class_availability[cls_code] = {
                     "raw_status": raw_status,
                     "prediction": prediction,
                     "fare": fare_int,
-                    "is_available": is_avail,
-                    "is_rac": is_rac,
-                    "is_waitlist": is_wl,
-                    "is_regret": is_regret
+                    "is_available": kind == "available",
+                    "is_rac": kind == "rac",
+                    "is_waitlist": kind == "waitlist",
+                    "is_regret": kind == "regret"
                 }
 
             normalized.append({

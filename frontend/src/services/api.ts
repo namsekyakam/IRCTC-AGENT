@@ -88,6 +88,8 @@ export interface SearchResponse {
   fetched_at?: string;
   /** Lookups made, lookups the source didn't answer, and journeys found but not sent. */
   checked?: SearchChecked;
+  /** The server can also run an AI check of this search. */
+  ai?: boolean;
   routes: RouteItinerary[];
 }
 
@@ -119,6 +121,28 @@ export async function searchRoutesREST(
     const err = await res.json().catch(() => ({ message: res.status >= 500 ? SERVER_BUSY : 'Search request failed' }));
     throw new Error(err.message || 'Search failed');
   }
+  return res.json();
+}
+
+/** What the AI adds to a normal search. Trains, seats, fares and times in it are live data. */
+export interface AiSearchResponse {
+  /** off: not set up on this server. partial: the AI did not answer in full. */
+  status: 'ok' | 'partial' | 'off';
+  /** Extra stations it named, checked for a change of train. */
+  stations?: { code: string; name: string }[];
+  /** Journeys the normal search didn't have. */
+  routes?: RouteItinerary[];
+  left_out?: number;
+  failed_lookups?: number;
+  /** Journeys it recommends, best first. Reasons and cautions are worked out from the live data. */
+  picks?: { id: string; reasons: string[]; cautions: string[] }[];
+}
+
+export async function searchWithAi(fromCode: string, toCode: string, date: string, quota: string, travelClass?: string): Promise<AiSearchResponse> {
+  const params = new URLSearchParams({ from: fromCode, to: toCode, date, quota });
+  if (travelClass) params.set('class', travelClass);
+  const res = await fetch(`${getApiBaseUrl()}/api/search/ai?${params.toString()}`);
+  if (!res.ok) throw new Error('The AI check failed');
   return res.json();
 }
 

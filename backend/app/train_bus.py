@@ -29,7 +29,7 @@ import logging
 import math
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
     from app.bus import BusDeparture, BusTimetable, get_bus_timetable, redbus_link, STOP_STATION_KM
@@ -173,7 +173,7 @@ class TrainBusPlanner:
 
     # ---------- places ----------
 
-    def _places(self, bus: Optional[BusTimetable], origin: str, dest: str, trains_only: bool = False) -> List[Place]:
+    def _places(self, bus: Optional[BusTimetable], origin: str, dest: str, trains_only: bool = False, more: Sequence[str] = ()) -> List[Place]:
         o, d = _station(origin), _station(dest)
         direct = max(_km(o, d), 1.0)
 
@@ -230,6 +230,13 @@ class TrainBusPlanner:
             chosen.append(code)
             if len(chosen) >= (TRAINS_ONLY_TOWNS + 2 if trains_only else MAX_TOWNS):
                 break
+        # Towns named by the caller (see ai_finder.py) come on top of these.
+        for code in more:
+            s = _station(code)
+            if not s or not s.lat or code in own or s.city.lower() in cities or min(_km(o, s), _km(s, d)) < MIN_TRAIN_KM:
+                continue
+            cities.add(s.city.lower())
+            chosen.append(code)
         for code in chosen:
             places.append(make(code, code, [code], STOP_STATION_KM))
         return places
@@ -497,9 +504,10 @@ class TrainBusPlanner:
     # ---------- the search ----------
 
     async def search(self, origin_code: str, dest_code: str, doj: str, quota: str = "GN", mode: str = "mixed", max_legs: int = MAX_LEGS,
-                     via: Optional[str] = None, via_city: bool = False) -> Dict[str, Any]:
+                     via: Optional[str] = None, via_city: bool = False, more_towns: Sequence[str] = ()) -> Dict[str, Any]:
         """via: train-only journeys of 3 or more trains that change at this station (two-train ones
-        come from via.py). via_city: any station of that city will do."""
+        come from via.py). via_city: any station of that city will do.
+        more_towns: stations to change at on top of the usual ones."""
         origin_code, dest_code = origin_code.upper(), dest_code.upper()
         via = via.upper() if via else None
         mode = "trains" if via else mode if mode in ("emergency", "trains") else "mixed"
@@ -513,7 +521,7 @@ class TrainBusPlanner:
         if via:
             places = self._via_places(origin_code, via, dest_code, via_city)
         else:
-            places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
+            places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains", more_towns)
         by_key = {p.key: p for p in places}
         order = sorted(places, key=lambda p: p.progress)
         if mode == "trains":

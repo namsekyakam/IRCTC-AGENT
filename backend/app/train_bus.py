@@ -55,6 +55,7 @@ MIN_TRAIN_KM = 35.0
 MIN_BUS_KM = 25.0
 MAX_BUS_KMPH = 70.0      # straight-line speed; anything faster is a timetable error
 MAX_WAIT_MIN = 6 * 60    # longest wait between two legs
+MAX_CITY_STATIONS = 6    # stations tried per end of a train-only search (Delhi has 6)
 CHANGE_PENALTY_MIN = 40  # a change "costs" this much when ranking
 MAX_RESULTS = 80
 EMERGENCY_LEAD_MIN = 30  # emergency journeys leave at least this long from now
@@ -146,8 +147,9 @@ class TrainBusPlanner:
             stops = bus.stops_near_station(code, stop_km) if bus else {}
             return Place(key, code, _city(code), p, stations, stops)
 
-        # Train-only search: fewer stations per end, so the number of live searches stays sane.
-        ends = 2 if trains_only else 3
+        # Train-only search: every station of the city. Delhi's trains to Jaipur leave from Delhi
+        # Cantt, not Nizamuddin or New Delhi, so leaving stations out hides confirmed journeys.
+        ends = MAX_CITY_STATIONS if trains_only else 3
         places = [
             make("O", origin, get_cluster_station_codes(origin)[:ends], 8.0),
             make("D", dest, get_cluster_station_codes(dest)[:ends], 8.0),
@@ -158,7 +160,6 @@ class TrainBusPlanner:
         own = set(get_cluster_station_codes(origin)) | set(get_cluster_station_codes(dest))
         candidates: Dict[str, float] = {}  # station code -> score (lower is better)
 
-        # Big rail junctions on the way (where a train-to-train change works).
         # Big rail junctions on the way (where a train-to-train change works). Train-only
         # journeys use the busiest junctions spread along the route: a small junction on the
         # straight line rarely has a confirmed seat onward.
@@ -257,10 +258,28 @@ class TrainBusPlanner:
                     continue
                 arr = dep + datetime.timedelta(minutes=parse_duration_to_minutes(t.get("duration", "")))
                 links.setdefault((q[0], q[1]), []).append(Leg("train", q[0], q[1], dep, arr, train=t))
+        if mode == "trains":
+            by_key = {p.key: p for p in places}
+            links = {k: self._one_boarding(v, by_key[k[0]], by_key[k[1]]) for k, v in links.items()}
         for lst in links.values():
             lst.sort(key=lambda l: l.dep)
         logger.info("Train + bus: %d train searches, %d linked pairs", len(queries), len(links))
         return links, stats
+
+    @staticmethod
+    def _one_boarding(legs: List[Leg], a: Place, b: Place) -> List[Leg]:
+        """The same train can stop at several stations of a city. Keep one entry for it,
+        at the station the traveller typed when that one has a seat."""
+        def rank(l: Leg) -> int:
+            frm, to = l.train["from_station"], l.train["to_station"]
+            return (a.stations.index(frm) if frm in a.stations else 99) + (b.stations.index(to) if to in b.stations else 99)
+
+        best: Dict[Tuple[str, datetime.date], Leg] = {}
+        for l in legs:
+            k = (l.train["train_number"], l.dep.date())
+            if k not in best or rank(l) < rank(best[k]):
+                best[k] = l
+        return list(best.values())
 
     def _bus_options(self, bus: BusTimetable, a: Place, b: Place, lo: datetime.datetime, hi: datetime.datetime) -> List[Leg]:
         if not a.stops or not b.stops:
@@ -360,6 +379,39 @@ class TrainBusPlanner:
                     best = c
             return best
 
+        # Train-only: the exact earliest way on from a leg with exactly k more legs. The step by
+        # step search below keeps only the earliest arrival at each town, and that can strand
+        # you: reaching Kota at 22:50 means too long a wait for the 05:45, reaching it at 02:00
+        # doesn't. What can follow depends only on the leg itself, so each is worked out once.
+        onward: Dict[Tuple[int, int], Optional[List[Leg]]] = {}
+
+        def best_onward(leg: Leg, k: int) -> Optional[List[Leg]]:
+            if k == 0:
+                return [] if leg.to == "D" else None
+            if leg.to == "D":
+                return None
+            memo = (id(leg), k)
+            if memo in onward:
+                return onward[memo]
+            a, best = by_key[leg.to], None
+            lo = leg.arr + datetime.timedelta(minutes=self._buffer(leg, "train", a))
+            hi = leg.arr + datetime.timedelta(minutes=MAX_WAIT_MIN)
+            for b in order:
+                lst = links.get((a.key, b.key))
+                if not lst or (k == 1 and b.key != "D"):
+                    continue
+                for i in range(bisect_left(link_deps[(a.key, b.key)], lo), len(lst)):
+                    c = lst[i]
+                    if c.dep > hi:
+                        break
+                    if not self._walkable(leg, c):
+                        continue
+                    rest = best_onward(c, k - 1)
+                    if rest is not None and (best is None or (rest or [c])[-1].arr < best[-1].arr):
+                        best = [c] + rest
+            onward[memo] = best
+            return best
+
         # First legs: every train or bus leaving the start on the day. Buses to the same place
         # are thinned to one per half hour (the one that arrives first), which keeps the search fast.
         o = by_key["O"]
@@ -381,6 +433,13 @@ class TrainBusPlanner:
 
         found: Dict[str, List[Leg]] = {}
         for first in firsts:
+            if mode == "trains":
+                for k in range(1, max_legs):
+                    rest = best_onward(first, k)
+                    if rest:
+                        legs = [first] + rest
+                        found["|".join(l.ident() for l in legs)] = legs
+                continue
             # labels[place][legs used] = the earliest arrival there with that many legs
             labels: Dict[str, Dict[int, Label]] = {p.key: {} for p in places}
             labels[first.to][1] = Label(first.arr, [first])

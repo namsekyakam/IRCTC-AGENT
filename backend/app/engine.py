@@ -737,7 +737,7 @@ class PublicSearchEngine:
                 doj=first_leg.dep_datetime.strftime("%d-%m-%Y"),
                 src=first_leg.from_station,
                 dest=last_leg.to_station,
-                cls=it.best_fare_class if it.best_fare_class and it.best_fare_class != "None" else "3A",
+                cls=it.best_fare_class.split(" + ")[0] if it.best_fare_class and it.best_fare_class != "None" else "3A",
                 quota=quota
             )
 

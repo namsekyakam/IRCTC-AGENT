@@ -466,7 +466,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
           {onOpenWatchdog && (
             <button
               type="button"
-              onClick={() => onOpenWatchdog(leg1.train_no, leg1.train_name, leg1.from, leg1.to, itinerary.best_fare_class || '3A', leg1.dep_date)}
+              onClick={() => onOpenWatchdog(leg1.train_no, leg1.train_name, leg1.from, leg1.to, itinerary.best_fare_class?.split(' + ')[0] || '3A', leg1.dep_date)}
               className="inline-flex items-center justify-center gap-1 p-2 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition"
               title="Alert me when berths become available"
             >

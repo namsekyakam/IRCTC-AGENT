@@ -71,6 +71,7 @@ import { useOnline, useInstallPrompt, useHapticsSetting, useScrolledPast } from 
 
 // The map and its library are only downloaded when the map is opened.
 const LiveMapView = lazy(() => import('./railmap/LiveMapView'));
+import { MapLoading } from './railmap/MapLoading';
 
 interface RecentSearchItem {
   from: StationItem;
@@ -133,6 +134,7 @@ const MainApp: React.FC = () => {
   // The screen being shown. Each one is a step in the browser's history, so back, forward and reload work.
   const [nav, setNav] = useState<Entry>(start.entry);
   const navRef = useRef(nav);
+  const [isMapDialogOpen, setIsMapDialogOpen] = useState(false);
   // A link only has station codes, so its search waits for the station names.
   const [isOpeningLink, setIsOpeningLink] = useState(start.needsNames);
   const activeMode = TOOL_MODES[nav.page];
@@ -398,16 +400,17 @@ const MainApp: React.FC = () => {
     setActiveExportShare(null);
     setIsSeatAlertsOpen(false);
     setIsHowItWorksOpen(false);
+    setIsMapDialogOpen(false);
   }, []);
 
   /** Opens a screen as the next step in the browser's history. The same search again replaces its step. */
   const openEntry = useCallback(
     (page: Page, trip: Trip | null, key = newKey(), more: Pick<Entry, 'map' | 'draft'> = {}) => {
       const cur = navRef.current;
-      const entry: Entry = { key, page, trip, ...more };
-      // A spot on the map isn't in the address, so opening or closing one counts as a new step by itself.
-      const same = entryUrl(cur) === entryUrl(entry) && !cur.map?.spot === !entry.map?.spot;
-      if (same && !trip && !entry.map?.spot) return;
+      const entry: Entry = { key, page, trip, prev: true, ...more };
+      const same = entryUrl(cur) === entryUrl(entry);
+      if (same && !trip) return;
+      if (same) entry.prev = cur.prev;
       saveScroll(cur.key);
       if (trip && cur.page === page) {
         if (cur.trip) carryPageState(cur.key, key, ['view', 'sort', 'filters', 'more', 'starts', 'departure', 'maxLegs', 'trainsOnly']);
@@ -422,8 +425,23 @@ const MainApp: React.FC = () => {
     [closePopups, showEntry]
   );
   const openPage = (page: Page) => openEntry(page, null);
-  /** Shows a train, station or spot on the live map. Each is a step, so back returns to the one before. */
+  /** Opens the live map, on a train if one is given. */
   const openMap = useCallback((map: MapPick = {}) => openEntry('map', null, undefined, { map }), [openEntry]);
+  /** The map tells which panel it opened. Each is a step, so back returns to the one before. */
+  const stepMap = useCallback(
+    (map: MapPick, how: 'push' | 'replace') => {
+      const cur = navRef.current;
+      // A dialog's own step is reused, which leaves the panel under it as the step before.
+      const pushed = how === 'push' || overlayInHistory();
+      const entry: Entry = { key: newKey(), page: 'map', trip: null, map, prev: pushed || cur.prev };
+      closePopups();
+      writeEntry(entry, how);
+      navRef.current = entry;
+      setNav(entry);
+      return { key: entry.key, pushed };
+    },
+    [closePopups]
+  );
 
   // First load: open the screen in the address, exactly as it was if this is a reload.
   useEffect(() => {
@@ -497,6 +515,7 @@ const MainApp: React.FC = () => {
 
   // Popups are a step too, so going back closes the popup and keeps the screen behind it.
   const popupOpen =
+    isMapDialogOpen ||
     isPnrModalOpen ||
     isSeatAlertsOpen ||
     isHowItWorksOpen ||
@@ -578,7 +597,7 @@ const MainApp: React.FC = () => {
     else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
     else if (activeMode === 'TRAINBUS') title = `Train + Bus · ${base}`;
     else if (activeMode === 'EMERGENCY') title = `Reach anyhow · ${base}`;
-    else if (activeMode === 'MAP') title = `${nav.map?.train ? `Train ${nav.map.train}` : nav.map?.station ? `${nav.map.station} station` : 'Live train map'} · ${base}`;
+    else if (activeMode === 'MAP') title = `${nav.map?.train ? `Train ${nav.map.train}` : nav.map?.station ? `${nav.map.station} station` : nav.map?.ride ? 'Scenic train ride' : 'Live train map'} · ${base}`;
     else if (activeMode === 'VIA') title = `Via station · ${base}`;
     else if (hasSearched && fromStation && toStation) {
       const d = new Date(`${journeyDate}T00:00:00`);
@@ -822,10 +841,10 @@ const MainApp: React.FC = () => {
         <a href="#main" className="rw-skip-link">Skip to main content</a>
         {showWorkspace ? (
           <WorkspaceNav {...navProps} onSearch={() => setIsEditOpen(true)} />
-        ) : showHome ? null : (
+        ) : showHome || activeMode === 'MAP' ? null : (
           <WorkspaceNav
             {...navProps}
-            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : activeMode === 'MAP' ? 'map' : 'seathop'}
+            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : 'seathop'}
             onSearch={() => {
               // Back to the last train search made here, or the homepage form.
               const last = lastSearch.current;
@@ -868,11 +887,18 @@ const MainApp: React.FC = () => {
             />
           </main>
         ) : activeMode === 'MAP' ? (
-          <main key="map" id="main" tabIndex={-1} className="m-page flex-1 w-full flex flex-col min-h-0 overflow-hidden">
-            <Suspense fallback={<p role="status" className="py-24 text-center text-[15px] text-[var(--rw-muted)]">Opening the map…</p>}>
+          // The map has its own top bar, so it gets the whole screen.
+          <main key="map" id="main" tabIndex={-1} className="flex-1 w-full flex flex-col min-h-0 overflow-hidden">
+            <Suspense fallback={<MapLoading />}>
               <LiveMapView
                 pick={nav.map || NO_PICK}
-                onPick={openMap}
+                stepKey={nav.key}
+                hasPrevious={!!nav.prev}
+                onStep={stepMap}
+                dialogOpen={isMapDialogOpen}
+                onDialog={setIsMapDialogOpen}
+                covered={popupOpen && !isMapDialogOpen}
+                onHome={() => openPage('search')}
                 onLiveStatus={(no, name) => setActiveScheduleTrain({ no, name, boarding: '', alighting: '', view: 'LIVE' })}
                 onSearchFrom={async (code, name) => {
                   setFromStation(await loadStation(code, name));

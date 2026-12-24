@@ -4,7 +4,7 @@
 //   git clone --depth 1 https://github.com/CodeSarthak/trainradar /tmp/trainradar
 //   node frontend/scripts/build-railmap.mjs /tmp/trainradar
 //
-// Writes backend/app/data/railmap/*.json.br and frontend/src/railmap/snapshot.json.
+// Writes backend/app/data/railmap/*.json.br and frontend/src/railmap/{snapshot,land}.json.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -105,48 +105,10 @@ function simplify(points, tolerance) {
   return points.filter((_, i) => keep[i])
 }
 
-/** The whole network as a light sketch for the country view: parallel tracks merged on a 1 km grid. */
-function sketch(lines) {
-  const GRID = 1000
-  const links = new Map()
-  const join = (a, b) => (links.get(a) ?? links.set(a, new Set()).get(a)).add(b)
-  for (const line of lines) {
-    let last
-    for (let i = 0; i < line.length; i++) {
-      const from = line[Math.max(0, i - 1)]
-      const steps = Math.max(1, Math.ceil(Math.hypot(line[i][0] - from[0], line[i][1] - from[1]) / GRID))
-      for (let s = 1; s <= steps; s++) {
-        const x = Math.round((from[0] + ((line[i][0] - from[0]) * s) / steps) / GRID)
-        const y = Math.round((from[1] + ((line[i][1] - from[1]) * s) / steps) / GRID)
-        const cell = x * 100000 + y
-        if (last !== undefined && cell !== last) {
-          join(last, cell)
-          join(cell, last)
-        }
-        last = cell
-      }
-    }
-  }
-  const used = new Set()
-  const key = (a, b) => (a < b ? a + '_' + b : b + '_' + a)
-  const paths = []
-  const walk = (a, b) => {
-    const chain = [a, b]
-    used.add(key(a, b))
-    while (links.get(chain.at(-1)).size === 2) {
-      const next = [...links.get(chain.at(-1))].find((c) => c !== chain.at(-2))
-      if (used.has(key(chain.at(-1), next))) break
-      used.add(key(chain.at(-1), next))
-      chain.push(next)
-    }
-    paths.push(chain.map((c) => [Math.floor(c / 100000), c % 100000]))
-  }
-  for (const [a, set] of links) if (set.size !== 2) for (const b of set) if (!used.has(key(a, b))) walk(a, b)
-  for (const [a, set] of links) for (const b of set) if (!used.has(key(a, b))) walk(a, b)
-  return paths.map((p) => encode(simplify(p, 0.9)))
-}
-
-/** Land around India only, from Natural Earth. It shows until the street map has loaded. */
+/**
+ * Land around India only, from Natural Earth. It shows until the street map has loaded. Each ring is
+ * a flat list of x, y in hundredths of a degree from 80 E and Mercator 24, which is how flatMap.ts draws it.
+ */
 function land() {
   const [west, south, east, north] = [55, -5, 110, 45]
   const cut = (ring, inside, meet) => {
@@ -172,14 +134,11 @@ function land() {
   const json = JSON.parse(fs.readFileSync(path.join(data, 'land.geojson')))
   const shapes = (json.features ?? [json]).map((f) => f.geometry ?? f)
   const polygons = shapes.flatMap((g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []))
+  const ordinate = (lat) => (Math.asinh(Math.tan((lat * Math.PI) / 180)) * 180) / Math.PI
   return polygons
-    .map((rings) =>
-      rings
-        .map((ring) => simplify(clip(ring).map(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]), 1))
-        .filter((r) => r.length > 3)
-        .map((r) => encode([...r, r[0]])),
-    )
-    .filter((r) => r.length)
+    .map(([ring]) => simplify(clip(ring).map(([x, y]) => [Math.round((x - 80) * 100), Math.round((ordinate(y) - 24) * 100)]), 2))
+    .filter((r) => r.length > 3)
+    .map((r) => [...r, r[0]].flat())
 }
 
 fs.rmSync(out, { recursive: true, force: true })
@@ -187,15 +146,19 @@ fs.mkdirSync(out, { recursive: true })
 const network = read('services.bin')
 const { routes, lines, flags } = read('alignments.bin')
 const tracks = lines.map((l) => simplify(decode(l), 10))
-let bytes = write('overview', { rails: sketch(tracks), land: land() })
-bytes += write('services', compact(network))
-bytes += write('tracks', { routes, lines: tracks.map(encode), flags })
+// The first country view: a few hundred main trains, shown while the whole timetable arrives.
+write('start', read('map/start.bin'))
+const bytes = write('services', compact(network)) + write('tracks', { routes, lines: tracks.map(encode), flags })
+// Read only when a page needs them.
+for (const name of ['station-delays', 'platforms', 'regions']) write(name, read(name + '.bin'))
+for (const f of fs.readdirSync(path.join(data, 'elevation'))) write('elevation-' + f.replace('.bin', ''), read('elevation/' + f))
+fs.writeFileSync(path.join(root, 'frontend/src/railmap/land.json'), JSON.stringify(land()) + '\n')
 for (const f of fs.readdirSync(path.join(data, 'history'))) write('history-' + f.slice(0, 2), read('history/' + f))
 const snapshot = {
   version: hash.digest('hex').slice(0, 12),
   asof: network.asof,
   since: network.since,
-  /** Unpacked size of the three main files, for the loading bar. */
+  /** Unpacked size of the timetable and the tracks, for the loading bar. */
   bytes,
 }
 fs.writeFileSync(path.join(root, 'frontend/src/railmap/snapshot.json'), JSON.stringify(snapshot, null, 2) + '\n')

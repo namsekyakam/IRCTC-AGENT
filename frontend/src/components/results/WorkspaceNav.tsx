@@ -158,11 +158,6 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
               Via station
             </span>
           )}
-          {page === 'map' && (
-            <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
-              Live map
-            </span>
-          )}
           <Dropdown label="My journeys" short="Journeys">
             {(close) =>
               recent.length === 0 ? (

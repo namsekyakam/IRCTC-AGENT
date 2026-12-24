@@ -255,7 +255,12 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
 
   const [view, setView] = useState<RouteView>('BEST');
   const [sortBy, setSortBy] = useState<SortKey>('SCORE');
-  const [filters, setFilters] = useState<ResultFilters>({ ...DEFAULT_FILTERS, travelClass: searchClass });
+  // Links from the route pages can ask for longer journeys (?trains=3 shows chains of up to 3 trains).
+  const [filters, setFilters] = useState<ResultFilters>(() => {
+    const n = Number(new URLSearchParams(window.location.search).get('trains'));
+    const maxLegs = Number.isInteger(n) && n >= 1 && n <= 5 ? n : DEFAULT_FILTERS.maxLegs;
+    return { ...DEFAULT_FILTERS, travelClass: searchClass, maxLegs };
+  });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);

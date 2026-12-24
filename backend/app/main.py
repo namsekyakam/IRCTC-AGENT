@@ -35,6 +35,7 @@ from fastapi.staticfiles import StaticFiles
 
 try:
     from app.client import start_usage
+    from app.ai_finder import AiFinder, AiUnavailable
     from app.engine import PublicSearchEngine
     from app.train_bus import TrainBusPlanner
     from app.via import ViaStationPlanner
@@ -45,6 +46,7 @@ try:
     from app.agent import IrctcAgentOrchestrator, get_mcp_tools_manifest, execute_mcp_tool
 except ImportError:
     from backend.app.client import start_usage
+    from backend.app.ai_finder import AiFinder, AiUnavailable
     from backend.app.engine import PublicSearchEngine
     from backend.app.train_bus import TrainBusPlanner
     from backend.app.via import ViaStationPlanner
@@ -137,6 +139,8 @@ engine = PublicSearchEngine()
 MAX_VIA = 400  # journeys sent for one via-station search; the page says when there were more
 train_bus_planner = TrainBusPlanner(engine.client)
 via_planner = ViaStationPlanner(engine.client)
+ai_finder = AiFinder(engine)
+AI_TOWNS = 4  # stations named by the AI that the long train-only search adds; each one adds many lookups
 
 
 @app.get("/api/health")
@@ -247,6 +251,8 @@ async def search_routes(
             "fetched_at": seat_time(usage),
             # Lookups the source didn't answer, and one-change journeys beyond what the page gets.
             "checked": {"searches": usage["searches"], "failed": usage["failed"], **report},
+            # The page asks /api/search/ai next when this is true.
+            "ai": ai_finder.on,
             "routes": serialized
         }
         # Don't hold on to an incomplete answer: the next try may get through.
@@ -256,6 +262,49 @@ async def search_routes(
     except Exception as e:
         logger.exception("Search error")
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
+@app.get("/api/search/ai")
+async def ai_search(
+    from_stn: str = Query(..., alias="from", description="Origin station code"),
+    to_stn: str = Query(..., alias="to", description="Destination station code"),
+    date: str = Query(..., description="Journey date"),
+    quota: str = Query("GN", description="Quota code"),
+    preferred_class: Optional[str] = Query(None, alias="class", description="Class every train must have"),
+):
+    """What the AI adds to the normal search for the same trip: journeys through more stations and
+    up to three picks. The page asks for this after it has shown the normal results."""
+    if not ai_finder.on:
+        return {"status": "off"}
+    base = await search_routes(from_stn, to_stn, date, quota, preferred_class)
+    if isinstance(base, JSONResponse):
+        return base
+    src, dst, doj, quota = base["origin"], base["destination"], base["date"], quota.upper()
+    cache_key = f"ai:{src}:{dst}:{doj}:{quota}:{preferred_class or 'ALL'}"
+    cached = await search_cache.get(cache_key)
+    if cached:
+        return cached
+    try:
+        usage = start_usage()
+        found = await ai_finder.improve(src, dst, doj, quota, preferred_class, base["routes"])
+        payload = {**found, "fetched_at": seat_time(usage), "failed_lookups": usage["failed"]}
+        if found["status"] == "ok" and not usage["failed"]:
+            await search_cache.set(cache_key, payload, ttl=180)
+        return payload
+    except Exception:
+        logger.exception("AI search error")
+        return JSONResponse(status_code=500, content={"status": "error", "message": "The AI check failed."})
+
+
+async def ai_towns(src: str, dst: str) -> list:
+    """Stations named by the AI for the long train-only search. Empty when it is off or fails."""
+    if not ai_finder.on:
+        return []
+    try:
+        return (await ai_finder.stations(src, dst))[:AI_TOWNS]
+    except AiUnavailable as e:
+        logger.warning("AI stations: %s", e)
+        return []
 
 
 @app.get("/api/search/via")
@@ -702,7 +751,8 @@ async def train_bus_search(
         return cached
     try:
         usage = start_usage()
-        result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs, via=via, via_city=via_city)
+        result = await train_bus_planner.search(src, dst, norm_date, quota.upper(), mode=mode, max_legs=max_legs, via=via, via_city=via_city,
+                                                 more_towns=await ai_towns(src, dst) if mode == "trains" and not via else ())
         payload = {
             "status": "success",
             "origin": src,

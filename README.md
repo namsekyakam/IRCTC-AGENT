@@ -31,6 +31,11 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 - **Alternate Boarding Point Discovery**: Uncovers confirmed berths available from earlier origin stations with designated passenger boarding downstream.
 - **5-Day Matrix Strip**: Visual quick-picker for adjacent travel dates and quota availability (`GN`, `TQ`, `LD`, `SS`).
 
+### ✨ AI inside the search (optional)
+- Not the chat assistant: after the normal results are on screen, a language model names up to 6 more stations worth changing at, and picks up to 3 journeys (`backend/app/ai_finder.py`, `/api/search/ai`).
+- It supplies **no facts**. Named stations are checked against the station list and searched live; the reasons and cautions on a pick are worked out from live data. If the model is slow, wrong or over its limit, the normal results are untouched.
+- Off until `SEARCH_AI_KEY` is set (a [Groq](https://console.groq.com/keys) key; the free plan allows 100 requests a day per model, and a search uses 1 or 2). Optional: `SEARCH_AI_MODELS` (comma separated, tried in order) and `SEARCH_AI_URL` (any OpenAI-style address).
+
 ### 🔁 More changes when trains are full
 - **Max trains filter** (quick filters and the All filters panel): 1 = direct only, 2 = the normal search, 3 to 5 also searches longer chains of trains through towns along the way.
 - Longer chains are shown only when **every train has a confirmed seat** right now, with 1 to 12 hours at each change. It tries every station of the start and end city, up to 12 junctions on the way, and as many days as the trip takes. For every first train it keeps the quickest way on, the cheapest, and those in between. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
@@ -156,6 +161,7 @@ docker run -p 8000:8000 -e CORS_ORIGINS="*" irctc-agent-backend
 | :--- | :---: | :--- |
 | `/api/stations/search?q={query}` | `GET` | Autocomplete across all 8,566 Indian stations by code, name, or city. |
 | `/api/search?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | Returns scored direct and 1-transfer itineraries with live seat counts, plus `checked` (lookups made, lookups failed, journeys left out). |
+| `/api/search/ai?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | What the AI adds to that search: journeys through more stations, and picks. `{"status": "off"}` without a key. |
 | `/api/search/stream?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | SSE stream yielding direct trains first, followed by corridor connections. |
 | `/api/trains/{train_no}/schedule` | `GET` | Fetches halt platform schedule, timings, and route distance. |
 | `/api/trains/{train_no}/coaches` | `GET` | Fetches coach composition and berth configurations. |

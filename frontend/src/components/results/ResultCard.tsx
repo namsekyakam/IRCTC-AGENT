@@ -22,6 +22,7 @@ import {
 } from './resultUtils';
 import type { SeatKind } from './resultUtils';
 import { LowestFareBadge, LowestFareRing } from './LowestFare';
+import { AiFoundBadge } from './AiPicks';
 import { haptic } from '../../utils/haptics';
 import { downloadIcs } from '../../utils/appExtras';
 
@@ -410,6 +411,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               </span>
             )}
             {lowest && <LowestFareBadge />}
+            {it.ai_found && <AiFoundBadge />}
             {anyDeparted && <span className="text-[11px] font-bold uppercase text-[var(--rw-red)]">Departed</span>}
             {isTransfer && <h3 className="text-[15px] sm:text-[16px] font-bold text-[var(--rw-text)]">{title}</h3>}
           </div>

@@ -13,6 +13,7 @@ import { MixedResultCard } from './MixedResultCard';
 import { CoverageNote, IncompleteNotice } from './SearchNotes';
 import type { ResultCardHandlers } from './ResultCard';
 import { LowestFareBanner, lowestJourney, lowestRoute, showLowestCard } from './LowestFare';
+import { AiPicks, mergeAiRoutes, useAiSearch } from './AiPicks';
 import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
 import { QuickFilters } from './QuickFilters';
 import type { ResultFilters } from './FiltersPanel';
@@ -55,6 +56,8 @@ interface ResultsWorkspaceProps extends ResultCardHandlers {
   fetchedAt: string | null;
   /** What the normal search checked (the via search passes viaChecked). */
   checked?: SearchChecked | null;
+  /** The server can also run an AI check of this search. */
+  hasAi?: boolean;
   searchError: string | null;
   editOpen: boolean;
   onEditSearch: () => void;
@@ -254,11 +257,12 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     journeyDate,
     searchClass,
     quota,
-    routes: rawRoutes,
+    routes: searchedRoutes,
     isSearching,
     searchStatusText,
     fetchedAt,
     checked = null,
+    hasAi = false,
     searchError,
     editOpen,
     onEditSearch,
@@ -288,6 +292,18 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   useEffect(() => {
     if (more && !more.loading && !more.error) setSavedMore(more);
   }, [more, setSavedMore]);
+
+  // The AI looks at more stations and picks journeys, after the normal results are on screen.
+  const ai = useAiSearch({
+    from: fromStation?.code,
+    to: toStation?.code,
+    date: journeyDate,
+    quota,
+    travelClass: filters.travelClass,
+    fetchedAt,
+    ready: hasAi && !viaStation && !isSearching && !searchError && !!fetchedAt,
+  });
+  const rawRoutes = useMemo(() => mergeAiRoutes(searchedRoutes, ai.found), [searchedRoutes, ai.found]);
 
   // Older API responses don't carry station names. Look up any missing ones by code.
   useEffect(() => {
@@ -349,7 +365,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     setCompareIds([]);
     setExpandedId(null);
     setVisible(PAGE);
-  }, [rawRoutes]);
+  }, [searchedRoutes]);
 
   useOnChange(() => {
     setVisible(PAGE);
@@ -821,6 +837,25 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       )}
       {!isSearching && !searchError && (
         <LowestFareBanner lowest={lowest} className={classChosen && !moreWins ? classLabel(filters.travelClass) : undefined} onShow={showLowest} />
+      )}
+      {!viaStation && !isSearching && !searchError && view !== 'MORE' && (
+        <AiPicks
+          ai={ai}
+          routes={filtered}
+          renderCard={(it) => (
+            <ResultCard
+              itinerary={it}
+              searchedClass={searchClass}
+              quota={quota}
+              compared={compareIds.includes(it.id)}
+              compareDisabled={compareIds.length >= MAX_COMPARE}
+              onToggleCompare={() => toggleCompare(it.id)}
+              expanded={expandedId === it.id}
+              onToggleDetails={() => setExpandedId((cur) => (cur === it.id ? null : it.id))}
+              {...handlers}
+            />
+          )}
+        />
       )}
       <div className="space-y-4" aria-busy={isSearching}>
         {view === 'MORE' && !isSearching ? (

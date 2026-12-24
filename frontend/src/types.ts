@@ -74,6 +74,8 @@ export interface RouteItinerary {
   boarding_station?: string;
   split_station?: string;
   irctc_link?: string;
+  /** Found at a station named by the AI, not by the normal search. */
+  ai_found?: boolean;
   legs: TrainLeg[];
 }
 

@@ -164,6 +164,7 @@ const MainApp: React.FC = () => {
   const [searchStatusText, setSearchStatusText] = useState('');
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [searchChecked, setSearchChecked] = useState<SearchResponse['checked'] | null>(null);
+  const [searchHasAi, setSearchHasAi] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
@@ -339,6 +340,7 @@ const MainApp: React.FC = () => {
         setRoutes(resp?.routes || []);
         setFetchedAt(resp?.fetched_at || null);
         setSearchChecked(resp?.checked || null);
+        setSearchHasAi(!!resp?.ai);
       };
       const kept = savedResult<SearchResponse>(entry.key);
       show(kept);
@@ -962,6 +964,7 @@ const MainApp: React.FC = () => {
                 searchStatusText={searchStatusText}
                 fetchedAt={fetchedAt}
                 checked={searchChecked}
+                hasAi={searchHasAi}
                 searchError={searchError}
                 editOpen={isEditOpen}
                 onEditSearch={() => setIsEditOpen((o) => !o)}

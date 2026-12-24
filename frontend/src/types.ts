@@ -287,8 +287,8 @@ export interface SeatHopSuggestion {
   class: string;
   /** Both parts have a confirmed seat. Otherwise at least one is RAC. */
   confirmed?: boolean;
-  leg1: { from: string; to: string; status: string };
-  leg2: { from: string; to: string; status: string };
+  leg1: { from: string; to: string; class?: string; status: string };
+  leg2: { from: string; to: string; class?: string; status: string };
 }
 
 export interface VacancyFinderResponse {

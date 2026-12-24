@@ -520,7 +520,7 @@ class TrainBusPlanner:
                     found["|".join(l.ident() for l in legs)] = legs
 
         journeys = [self._journey(legs, by_key, bus, quota, mode, buses) for legs in found.values()]
-        journeys, similar = self._prune(journeys)
+        journeys, similar = self._prune(journeys, by_size=mode == "trains")
         journeys.sort(key=lambda j: j["score"])
         left_out = similar + max(0, len(journeys) - MAX_RESULTS)
         for i, j in enumerate(journeys):
@@ -549,17 +549,21 @@ class TrainBusPlanner:
     # ---------- shaping results ----------
 
     @staticmethod
-    def _prune(journeys: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
+    def _prune(journeys: List[Dict[str, Any]], by_size: bool = False) -> Tuple[List[Dict[str, Any]], int]:
         """Drop a journey when another leaves no earlier, arrives no later, uses no more legs
         and is at least as sure (confirmed trains, no more buses). Then keep a few
         journeys built on the same trains, so the list isn't one train with many buses. Also
-        returns how many of those were left out."""
+        returns how many of those were left out.
+
+        by_size compares journeys only with others of the same number of trains. The traveller
+        picks that number (Max trains 3, 4 or 5), so a 4-train journey is listed even when a
+        3-train one is just as quick."""
         ordered = sorted(journeys, key=lambda j: j["dep"], reverse=True)
         ordered.sort(key=lambda j: (j["arr"], j["leg_count"]))
         keep: List[Dict[str, Any]] = []
         for j in ordered:
             if any(
-                k["dep"] >= j["dep"] and k["arr"] <= j["arr"] and k["leg_count"] <= j["leg_count"]
+                k["dep"] >= j["dep"] and k["arr"] <= j["arr"] and (k["leg_count"] == j["leg_count"] if by_size else k["leg_count"] <= j["leg_count"])
                 and k["all_trains_confirmed"] >= j["all_trains_confirmed"] and k["bus_legs"] <= j["bus_legs"]
                 for k in keep
             ):

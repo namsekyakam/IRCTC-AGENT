@@ -20,6 +20,8 @@ import { CalendarPopover } from './ui/CalendarPopover';
 import { getVacancyFinder } from '../services/api';
 import type { StationItem, VacancyFinderResponse } from '../types';
 import { localIsoDate } from '../utils/time';
+import { loadResult, savedResult } from '../utils/navigation';
+import type { Entry, Trip } from '../utils/navigation';
 
 const POPULAR_TRAINS = [
   { no: '12951', label: '12951 Mumbai Rajdhani' },
@@ -73,24 +75,33 @@ function dateLabel(offsetDays: number): { label: string; sub: string; iso: strin
   return { label, sub, iso };
 }
 
-export const VacancyFinderView: React.FC = () => {
+interface VacancyFinderViewProps {
+  /** The step in the browser's history this screen is for: its search, if one was made. */
+  entry: Entry;
+  /** Opens the results of a new search as the next step. */
+  onSearch: (trip: Trip) => void;
+}
+
+export const VacancyFinderView: React.FC<VacancyFinderViewProps> = ({ entry, onSearch }) => {
+  const trip = entry.trip;
+  const filled = trip || entry.draft;
   const accentColor = 'var(--rw-primary)';
-  const [trainNo, setTrainNo] = useState('');
-  const [fromStation, setFromStation] = useState<StationItem | null>(null);
-  const [toStation, setToStation] = useState<StationItem | null>(null);
-  const [journeyDate, setJourneyDate] = useState<string>(dateLabel(0).iso);
+  const [trainNo, setTrainNo] = useState(filled?.trainNo || '');
+  const [fromStation, setFromStation] = useState<StationItem | null>(filled?.from || null);
+  const [toStation, setToStation] = useState<StationItem | null>(filled?.to || null);
+  const [journeyDate, setJourneyDate] = useState<string>(filled?.date || dateLabel(0).iso);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const [recent, setRecent] = useState<RecentSearch[]>([]);
-  const [result, setResult] = useState<VacancyFinderResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [result, setResult] = useState<VacancyFinderResponse | null>(() => (trip ? savedResult<VacancyFinderResponse>(entry.key) : null));
+  const [isLoading, setIsLoading] = useState(!!trip && !result);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setRecent(loadRecentSearches());
   }, []);
 
-  const runSearch = async (tNo?: string, from?: StationItem | null, to?: StationItem | null, date?: string) => {
+  const runSearch = (tNo?: string, from?: StationItem | null, to?: StationItem | null, date?: string) => {
     const useTrainNo = tNo ?? trainNo;
     const useFrom = from ?? fromStation;
     const useTo = to ?? toStation;
@@ -106,19 +117,28 @@ export const VacancyFinderView: React.FC = () => {
     }
 
     setError(null);
-    setIsLoading(true);
-    setResult(null);
-    try {
-      const res = await getVacancyFinder(useTrainNo.trim(), useFrom.code, useTo.code, useDate, 'GN');
-      setResult(res);
-      const updated = saveRecentSearch({ trainNo: useTrainNo.trim(), from: useFrom, to: useTo, date: useDate, savedAt: Date.now() });
-      setRecent(updated);
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not fetch live data right now. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
+    onSearch({ from: useFrom, to: useTo, date: useDate, trainNo: useTrainNo.trim(), quota: 'GN', travelClass: 'ALL' });
   };
+
+  // This screen is one search: load its results, unless they are still here from before.
+  useEffect(() => {
+    if (!trip?.trainNo || result) return;
+    const { trainNo: no, from, to, date } = trip;
+    let gone = false;
+    loadResult(entry.key, () => getVacancyFinder(no, from.code, to.code, date, 'GN'))
+      .then((res) => {
+        if (gone) return;
+        setResult(res);
+        setRecent(saveRecentSearch({ trainNo: no, from, to, date, savedAt: Date.now() }));
+      })
+      .catch((e) => !gone && setError(e instanceof Error && e.message ? e.message : 'Could not fetch live data right now. Please try again.'))
+      .finally(() => !gone && setIsLoading(false));
+    return () => {
+      gone = true;
+    };
+    // A new search is a new screen, so this runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const clearRecent = () => {
     localStorage.removeItem(RECENT_KEY);

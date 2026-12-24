@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeftRight, Bus, Calendar, Flag, Info, MapPin, Search, Siren, TrainFront, Check, Clock, Shuffle } from 'lucide-react';
 import { StationInput } from './StationInput';
 import { CalendarPopover } from './ui/CalendarPopover';
@@ -6,6 +6,8 @@ import { getTrainBus } from '../services/api';
 import type { StationItem, TrainBusMode, TrainBusResponse } from '../types';
 import { localIsoDate } from '../utils/time';
 import { haptic } from '../utils/haptics';
+import { loadResult, savedResult } from '../utils/navigation';
+import type { Entry, Trip } from '../utils/navigation';
 import { MixedResultsWorkspace } from './results/MixedResultsWorkspace';
 import type { ResultCardHandlers } from './results/ResultCard';
 
@@ -21,6 +23,10 @@ interface Props extends Handlers {
   initialFrom?: StationItem | null;
   initialTo?: StationItem | null;
   initialDate?: string;
+  /** The step in the browser's history this screen is for: its trip, if a search was made. */
+  entry: Entry;
+  /** Opens the results of a new search as the next step. */
+  onSearch: (trip: Trip) => void;
 }
 
 function quickDate(offset: number) {
@@ -58,20 +64,21 @@ const COPY: Record<Exclude<TrainBusMode, 'trains'>, { eyebrow: string; title: st
   },
 };
 
-export const TrainBusView: React.FC<Props> = ({ mode, initialFrom = null, initialTo = null, initialDate, ...handlers }) => {
+export const TrainBusView: React.FC<Props> = ({ mode, initialFrom = null, initialTo = null, initialDate, entry, onSearch, ...handlers }) => {
   const emergency = mode === 'emergency';
   const copy = COPY[mode];
-  const [fromStation, setFromStation] = useState<StationItem | null>(initialFrom);
-  const [toStation, setToStation] = useState<StationItem | null>(initialTo);
-  const [date, setDate] = useState<string>(emergency ? quickDate(0).iso : initialDate && initialDate >= localIsoDate() ? initialDate : quickDate(1).iso);
+  const trip = entry.trip;
+  const filled = trip || entry.draft;
+  const [fromStation, setFromStation] = useState<StationItem | null>(filled ? filled.from : initialFrom);
+  const [toStation, setToStation] = useState<StationItem | null>(filled ? filled.to : initialTo);
+  const [date, setDate] = useState<string>(filled ? filled.date : emergency ? quickDate(0).iso : initialDate && initialDate >= localIsoDate() ? initialDate : quickDate(1).iso);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [result, setResult] = useState<TrainBusResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<TrainBusResponse | null>(() => (trip ? savedResult<TrainBusResponse>(entry.key) : null));
+  const [loading, setLoading] = useState(!!trip && !result);
   const [error, setError] = useState<string | null>(null);
-  const [searched, setSearched] = useState(false);
   const quickDates = [quickDate(0), quickDate(1), quickDate(2)];
 
-  const run = async (from: StationItem | null, to: StationItem | null, d: string) => {
+  const run = (from: StationItem | null, to: StationItem | null, d: string) => {
     if (!from || !to) {
       setError('Pick where you are starting from and where you want to go.');
       haptic('warning');
@@ -83,37 +90,43 @@ export const TrainBusView: React.FC<Props> = ({ mode, initialFrom = null, initia
       return;
     }
     haptic('tap');
-    setFromStation(from);
-    setToStation(to);
-    setDate(d);
-    setError(null);
-    setSearched(true);
-    setLoading(true);
-    setResult(null);
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    try {
-      const res = await getTrainBus(from.code, to.code, d, mode);
-      setResult(res);
-      haptic(res.journeys.length ? 'success' : 'warning');
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not search right now. Please try again.');
-      haptic('error');
-    } finally {
-      setLoading(false);
-    }
+    onSearch({ from, to, date: d, quota: 'GN', travelClass: 'ALL' });
   };
 
-  if (searched) {
+  // This screen is one search: load its results, unless they are still here from before.
+  useEffect(() => {
+    if (!trip || result) return;
+    let gone = false;
+    loadResult(entry.key, () => getTrainBus(trip.from.code, trip.to.code, trip.date, mode))
+      .then((res) => {
+        if (gone) return;
+        setResult(res);
+        haptic(res.journeys.length ? 'success' : 'warning');
+      })
+      .catch((e) => {
+        if (gone) return;
+        setError(e instanceof Error && e.message ? e.message : 'Could not search right now. Please try again.');
+        haptic('error');
+      })
+      .finally(() => !gone && setLoading(false));
+    return () => {
+      gone = true;
+    };
+    // A new search is a new screen, so this runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (trip) {
     return (
       <MixedResultsWorkspace
         mode={mode}
-        fromStation={fromStation}
-        toStation={toStation}
-        journeyDate={date}
+        fromStation={trip.from}
+        toStation={trip.to}
+        journeyDate={trip.date}
         result={result}
         isSearching={loading}
         searchError={error}
-        onSearch={(f, t, d) => run(f, t, d)}
+        onSearch={run}
         {...handlers}
       />
     );

@@ -22,7 +22,6 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { HeroSection, SearchFieldsGrid } from './components/HeroSection';
-import { IRCTC_QUOTAS } from './constants';
 import { PnrStatusModal } from './components/PnrStatusModal';
 import { TrackTrainModal } from './components/TrackTrainModal';
 import { BootLoader } from './components/BootLoader';
@@ -43,11 +42,31 @@ import { WorkspaceNav } from './components/results/WorkspaceNav';
 import { ToastProvider, useToast } from './components/Toast';
 import { useTheme, ACCENT_PRESETS, UI_THEMES } from './context/ThemeContext';
 import { searchRoutesREST, searchStations, checkSeatAlerts } from './services/api';
-import type { SearchChecked } from './services/api';
+import type { SearchResponse } from './services/api';
 import type { RouteItinerary, StationItem, WatchdogAlertItem } from './types';
 import { localIsoDate, localIsoDateOffset } from './utils/time';
 import { loadSeatAlerts, saveSeatAlerts, removeSeatAlert, isAlertExpired } from './utils/seatAlerts';
 import { haptic, hapticsSupported, setHapticsEnabled } from './utils/haptics';
+import {
+  EntryKeyContext,
+  carryPageState,
+  dropOldResult,
+  entryUrl,
+  historyEntry,
+  initialEntry,
+  loadResult,
+  newKey,
+  overlayInHistory,
+  pushOverlay,
+  restoreScroll,
+  saveDraft,
+  saveScroll,
+  savedResult,
+  savedScroll,
+  withStationNames,
+  writeEntry,
+} from './utils/navigation';
+import type { Entry, Page, Trip } from './utils/navigation';
 import { useOnline, useInstallPrompt, useHapticsSetting, useScrolledPast } from './utils/appExtras';
 
 interface RecentSearchItem {
@@ -79,38 +98,40 @@ function formatDateToDDMMYYYY(dateStr: string): string {
   return clean;
 }
 
-function formatDDMMYYYYToISO(dateStr: string): string {
-  if (!dateStr) return '';
-  const clean = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
-  const separator = clean.includes('-') ? '-' : clean.includes('/') ? '/' : '';
-  if (!separator) return clean;
-  const parts = clean.split(separator);
-  if (parts.length === 3) {
-    if (parts[2].length === 4) {
-      // DD-MM-YYYY -> YYYY-MM-DD
-      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-    }
-    if (parts[0].length === 4) {
-      // Already YYYY-MM-DD
-      return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
-    }
+function loadRecentSearches(): RecentSearchItem[] {
+  try {
+    const list = JSON.parse(localStorage.getItem('irctc_agent_recent_searches') || '[]');
+    return Array.isArray(list) ? list.filter((r) => r?.from && r?.to).slice(0, 5) : [];
+  } catch {
+    return [];
   }
-  return clean;
 }
+
+/** After a reload, seats checked longer ago than this are checked again. */
+const RELOAD_KEEPS_MINUTES = 10;
+
+const TOOL_MODES = { agent: 'AGENT', seathop: 'VACANCY', trainbus: 'TRAINBUS', emergency: 'EMERGENCY', via: 'VIA', search: 'OPTIMIZER' } as const;
 
 const MainApp: React.FC = () => {
   const { showToast } = useToast();
   const { toggleTheme, isDark, use12Hour, toggleTimeFormat, uiTheme, setUiTheme, accentColor, setAccentColor } = useTheme();
 
   // Boot sequence state: Display the iconic train boot loader on page refresh/load
-  const [isBooting, setIsBooting] = useState<boolean>(true);
+  // (not when a results or tool page is reloaded: that should come straight back).
+  const [start] = useState(initialEntry);
+  const [isBooting, setIsBooting] = useState<boolean>(!(start.restored && (start.entry.trip || start.entry.page !== 'search')));
 
   // Menu bar dropdown state
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS' | 'EMERGENCY' | 'VIA'>('OPTIMIZER');
+  // The screen being shown. Each one is a step in the browser's history, so back, forward and reload work.
+  const [nav, setNav] = useState<Entry>(start.entry);
+  const navRef = useRef(nav);
+  // A link only has station codes, so its search waits for the station names.
+  const [isOpeningLink, setIsOpeningLink] = useState(start.needsNames);
+  const activeMode = TOOL_MODES[nav.page];
+  const hasSearched = nav.page === 'search' && !!nav.trip;
 
   // Close menu on click outside
   useEffect(() => {
@@ -128,8 +149,10 @@ const MainApp: React.FC = () => {
   }, [isMenuOpen]);
 
   // Search parameters
-  const [fromStation, setFromStation] = useState<StationItem | null>(null);
-  const [toStation, setToStation] = useState<StationItem | null>(null);
+  // Without a search in the address, start from the last trip searched (stations only, the date stays tomorrow).
+  const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>(loadRecentSearches);
+  const [fromStation, setFromStation] = useState<StationItem | null>(recentSearches[0]?.from ?? null);
+  const [toStation, setToStation] = useState<StationItem | null>(recentSearches[0]?.to ?? null);
   const [journeyDate, setJourneyDate] = useState<string>(getTomorrowDateStr());
   const [quota, setQuota] = useState('GN');
   // Class chosen in the search form (sent to the API and shown in the summary strip).
@@ -139,9 +162,8 @@ const MainApp: React.FC = () => {
   const [routes, setRoutes] = useState<RouteItinerary[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchStatusText, setSearchStatusText] = useState('');
-  const [hasSearched, setHasSearched] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [searchChecked, setSearchChecked] = useState<SearchChecked | null>(null);
+  const [searchChecked, setSearchChecked] = useState<SearchResponse['checked'] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
@@ -186,7 +208,6 @@ const MainApp: React.FC = () => {
 
   // UI state
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
 
   // Seat alerts (kept in this browser, checked while the site is open)
   const [seatAlerts, setSeatAlerts] = useState<WatchdogAlertItem[]>(() => loadSeatAlerts());
@@ -274,24 +295,13 @@ const MainApp: React.FC = () => {
     setIsBooting(false);
   }, []);
 
-  // Load recent searches from localStorage
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('irctc_agent_recent_searches');
-      if (stored) {
-        const list = JSON.parse(stored).slice(0, 5);
-        setRecentSearches(list);
-        // Opening the homepage without a link: start from the last trip searched (stations only, the date stays tomorrow).
-        const params = new URLSearchParams(window.location.search);
-        if (!params.get('from') && list[0]?.from && list[0]?.to) {
-          setFromStation((cur) => cur ?? list[0].from);
-          setToStation((cur) => cur ?? list[0].to);
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
+  // Swap Stations
+  const handleSwap = () => {
+    haptic('tap');
+    const temp = fromStation;
+    setFromStation(toStation);
+    setToStation(temp);
+  };
 
   // Save recent search
   const saveRecentSearch = useCallback((from: StationItem, to: StationItem, date: string) => {
@@ -311,13 +321,187 @@ const MainApp: React.FC = () => {
     });
   }, []);
 
-  // Swap Stations
-  const handleSwap = () => {
-    haptic('tap');
-    const temp = fromStation;
-    setFromStation(toStation);
-    setToStation(temp);
-  };
+  // --- Moving between screens -------------------------------------------------
+  /** Puts a train search on screen: from what was kept for it, or by searching now. */
+  const showSearch = useCallback(
+    async (entry: Entry) => {
+      const trip = entry.trip;
+      if (!trip) return;
+      setFromStation(trip.from);
+      setToStation(trip.to);
+      setJourneyDate(trip.date);
+      setQuota(trip.quota);
+      setSearchClass(trip.travelClass);
+      setIsEditOpen(false);
+      setSearchError(null);
+
+      const show = (resp: SearchResponse | null) => {
+        setRoutes(resp?.routes || []);
+        setFetchedAt(resp?.fetched_at || null);
+        setSearchChecked(resp?.checked || null);
+      };
+      const kept = savedResult<SearchResponse>(entry.key);
+      show(kept);
+      setIsSearching(!kept);
+      if (kept) return;
+
+      setSearchStatusText('Checking direct trains, same-train splits and connections through nearby junctions…');
+      const stillHere = () => navRef.current.key === entry.key;
+      try {
+        const resp = await loadResult(entry.key, async () => {
+          const r = await searchRoutesREST(trip.from.code, trip.to.code, formatDateToDDMMYYYY(trip.date), trip.quota, trip.travelClass !== 'ALL' ? trip.travelClass : undefined);
+          if (r.status !== 'success') throw new Error('The search did not return any results. Please try again.');
+          return r;
+        });
+        if (!stillHere()) return;
+        haptic((resp.routes || []).length ? 'success' : 'warning');
+        show(resp);
+      } catch (err: any) {
+        if (!stillHere()) return;
+        console.error('Search failure:', err);
+        setSearchError(err?.message || 'Search failed. Please try again.');
+        showToast(err?.message || 'Search failed. Please try again.', 'error');
+      }
+      setIsSearching(false);
+      setSearchStatusText('');
+    },
+    [showToast]
+  );
+
+  const lastSearch = useRef<Entry | null>(null);
+  const showEntry = useCallback(
+    (entry: Entry) => {
+      navRef.current = entry;
+      setNav(entry);
+      if (entry.page !== 'search') return;
+      if (entry.trip) {
+        lastSearch.current = entry;
+        showSearch(entry);
+      } else {
+        setIsSearching(false);
+      }
+    },
+    [showSearch]
+  );
+
+  const closePopups = useCallback(() => {
+    setIsPnrModalOpen(false);
+    setIsTrackModalOpen(false);
+    setActiveScheduleTrain(null);
+    setActiveCoachTrain(null);
+    setActiveFareBreakdown(null);
+    setActiveWatchdog(null);
+    setActiveExportShare(null);
+    setIsSeatAlertsOpen(false);
+    setIsHowItWorksOpen(false);
+  }, []);
+
+  /** Opens a screen as the next step in the browser's history. The same search again replaces its step. */
+  const openEntry = useCallback(
+    (page: Page, trip: Trip | null, key = newKey()) => {
+      const cur = navRef.current;
+      const entry: Entry = { key, page, trip };
+      const same = entryUrl(cur) === entryUrl(entry);
+      if (same && !trip) return;
+      saveScroll(cur.key);
+      if (trip && cur.page === page) {
+        if (cur.trip) carryPageState(cur.key, key, ['view', 'sort', 'filters', 'more', 'starts', 'departure', 'maxLegs', 'trainsOnly']);
+        else saveDraft(trip);
+      }
+      closePopups();
+      writeEntry(entry, same ? 'replace' : 'push');
+      showEntry(entry);
+      // Seat-hop shows its results under the form, so the page stays where it is.
+      if (!same && !(page === 'seathop' && cur.page === 'seathop')) window.scrollTo(0, 0);
+    },
+    [closePopups, showEntry]
+  );
+  const openPage = (page: Page) => openEntry(page, null);
+
+  // First load: open the screen in the address, exactly as it was if this is a reload.
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual';
+    const { entry } = start;
+    let gone = false;
+    const open = (e: Entry) => {
+      window.history.replaceState({ ...window.history.state, entry: e }, '', entryUrl(e));
+      showEntry(e);
+    };
+    if (start.needsNames && entry.trip) {
+      withStationNames(entry.trip).then((trip) => {
+        if (gone) return;
+        setIsOpeningLink(false);
+        // Not if the person already went somewhere else.
+        if (navRef.current.key !== entry.key) return;
+        if (entry.page === 'search') saveRecentSearch(trip.from, trip.to, trip.date);
+        open({ ...entry, trip });
+      });
+    } else {
+      dropOldResult(entry.key, RELOAD_KEEPS_MINUTES);
+      open(entry);
+      if (start.restored) restoreScroll(savedScroll(entry.key));
+    }
+    return () => {
+      gone = true;
+    };
+  }, [start, showEntry, saveRecentSearch]);
+
+  // Back and forward (buttons, swipe, or keyboard).
+  useEffect(() => {
+    let stopScroll: (() => void) | undefined;
+    const onPop = () => {
+      closePopups();
+      const cur = navRef.current;
+      const entry = historyEntry();
+      if (!entry) {
+        // A step this site didn't make: a jump inside the page (#main) or a hand-typed address.
+        if (window.location.pathname + window.location.search === entryUrl(cur)) {
+          window.history.replaceState({ entry: cur }, '');
+          return;
+        }
+        window.location.reload();
+        return;
+      }
+      if (entry.key === cur.key && entry.page === cur.page) return; // Only a popup closed.
+      const y = savedScroll(entry.key);
+      stopScroll?.();
+      showEntry(entry);
+      stopScroll = restoreScroll(y);
+    };
+    let waiting = 0;
+    const onScroll = () => {
+      if (waiting) return;
+      waiting = window.setTimeout(() => {
+        waiting = 0;
+        saveScroll(navRef.current.key);
+      }, 150);
+    };
+    const onHide = () => saveScroll(navRef.current.key);
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.clearTimeout(waiting);
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [closePopups, showEntry]);
+
+  // Popups are a step too, so going back closes the popup and keeps the screen behind it.
+  const popupOpen =
+    isPnrModalOpen ||
+    isTrackModalOpen ||
+    isSeatAlertsOpen ||
+    isHowItWorksOpen ||
+    !!(activeScheduleTrain || activeCoachTrain || activeFareBreakdown || activeWatchdog || activeExportShare);
+  const popupWasOpen = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (popupWasOpen.current === popupOpen) return;
+    popupWasOpen.current = popupOpen;
+    if (popupOpen && !overlayInHistory()) pushOverlay();
+    else if (!popupOpen && overlayInHistory()) window.history.back();
+  }, [popupOpen]);
 
   // Reset Search & Recommendations
   const handleResetSearch = useCallback(() => {
@@ -326,18 +510,13 @@ const MainApp: React.FC = () => {
     setJourneyDate(getTomorrowDateStr());
     setQuota('GN');
     setSearchClass('ALL');
-    setRoutes([]);
-    setHasSearched(false);
-    setFetchedAt(null);
-    setSearchError(null);
-    setIsEditOpen(false);
-    window.history.replaceState(null, '', window.location.pathname);
+    openEntry('search', null);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [openEntry]);
 
   // Execute Search
   const executeSearch = useCallback(
-    async (src: StationItem | null, dst: StationItem | null, date: string, qCode: string, cls: string = searchClass) => {
+    (src: StationItem | null, dst: StationItem | null, date: string, qCode: string, cls: string = searchClass) => {
       if (!src || !dst) {
         showToast('Please select both Origin and Destination stations', 'error');
         return;
@@ -347,50 +526,10 @@ const MainApp: React.FC = () => {
         return;
       }
 
-      setIsSearching(true);
-      setSearchStatusText('Checking direct trains and connections with live availability…');
-      setRoutes([]);
-      setHasSearched(true);
-      setSearchError(null);
-      setFetchedAt(null);
-      setIsEditOpen(false);
-
-      const formattedDate = formatDateToDDMMYYYY(date);
-
-      // Update URL search query
-      const urlParams = new URLSearchParams({
-        from: src.code,
-        to: dst.code,
-        date: formattedDate,
-        quota: qCode,
-      });
-      if (cls && cls !== 'ALL') urlParams.set('class', cls);
-      window.history.replaceState(null, '', `?${urlParams.toString()}`);
-
-      try {
-        saveRecentSearch(src, dst, date);
-        setSearchStatusText('Checking direct trains, same-train splits and connections through nearby junctions…');
-
-        const resp = await searchRoutesREST(src.code, dst.code, formattedDate, qCode, cls !== 'ALL' ? cls : undefined);
-
-        if (resp.status === 'success') {
-          haptic((resp.routes || []).length ? 'success' : 'warning');
-          setRoutes(resp.routes || []);
-          setFetchedAt(resp.fetched_at || null);
-          setSearchChecked(resp.checked || null);
-        } else {
-          setSearchError('The search did not return any results. Please try again.');
-        }
-      } catch (err: any) {
-        console.error('Search failure:', err);
-        setSearchError(err?.message || 'Search failed. Please try again.');
-        showToast(err?.message || 'Search failed. Please try again.', 'error');
-      } finally {
-        setIsSearching(false);
-        setSearchStatusText('');
-      }
+      saveRecentSearch(src, dst, date);
+      openEntry('search', { from: src, to: dst, date, quota: qCode, travelClass: cls || 'ALL' });
     },
-    [searchClass, showToast, saveRecentSearch]
+    [searchClass, showToast, saveRecentSearch, openEntry]
   );
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
@@ -398,37 +537,6 @@ const MainApp: React.FC = () => {
     haptic('tap');
     executeSearch(fromStation, toStation, journeyDate, quota);
   };
-
-  // Shared links (?from=NDLS&to=BCT&date=20-12-2026) open straight into the results.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const fromCode = params.get('from')?.toUpperCase();
-    const toCode = params.get('to')?.toUpperCase();
-    const dateParam = params.get('date');
-    const quotaParam = params.get('quota')?.toUpperCase() || 'GN';
-    const classParam = params.get('class')?.toUpperCase() || 'ALL';
-    if (!fromCode || !toCode) return;
-
-    let iso = dateParam ? formatDDMMYYYYToISO(dateParam) : getTomorrowDateStr();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso < localIsoDate()) iso = getTomorrowDateStr();
-    const qCode = IRCTC_QUOTAS.some((q) => q.code === quotaParam) ? quotaParam : 'GN';
-    setJourneyDate(iso);
-    setQuota(qCode);
-    setSearchClass(classParam);
-
-    const pick = (list: StationItem[], code: string) => list.find((st) => st.code === code) || list[0];
-    Promise.all([searchStations(fromCode), searchStations(toCode)])
-      .then(([fromMatches, toMatches]) => {
-        const src = fromMatches.length ? pick(fromMatches, fromCode) : null;
-        const dst = toMatches.length ? pick(toMatches, toCode) : null;
-        setFromStation(src);
-        setToStation(dst);
-        if (src && dst) executeSearch(src, dst, iso, qCode, classParam);
-      })
-      .catch(() => showToast("Couldn't open that link. Please search again.", 'error'));
-    // Runs once on first load only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Date strip selection handler
   const handleDateStripSelect = (isoDate: string) => {
@@ -638,16 +746,11 @@ const MainApp: React.FC = () => {
 
   // Shared navigation (used on every page)
   const goHome = () => {
-    setActiveMode('OPTIMIZER');
     handleResetSearch();
   };
   const openRecent = (r: RecentSearchItem) => {
     // Old searches may have a date that has passed: search tomorrow instead.
     const date = r.date && r.date >= localIsoDate() ? r.date : getTomorrowDateStr();
-    setActiveMode('OPTIMIZER');
-    setFromStation(r.from);
-    setToStation(r.to);
-    setJourneyDate(date);
     executeSearch(r.from, r.to, date, quota);
   };
   const navProps = {
@@ -655,13 +758,13 @@ const MainApp: React.FC = () => {
     recent: recentSearches,
     onOpenRecent: openRecent,
     onPnr: () => setIsPnrModalOpen(true),
-    onAiAgent: () => setActiveMode('AGENT'),
+    onAiAgent: () => openPage('agent'),
     tools: [
       { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
-      { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
-      { label: 'Train + Bus', onClick: () => setActiveMode('TRAINBUS') },
-      { label: 'Reach anyhow (urgent travel)', onClick: () => setActiveMode('EMERGENCY') },
-      { label: 'Via station (choose where you change)', onClick: () => setActiveMode('VIA') },
+      { label: 'Seat-hop finder', onClick: () => openPage('seathop') },
+      { label: 'Train + Bus', onClick: () => openPage('trainbus') },
+      { label: 'Reach anyhow (urgent travel)', onClick: () => openPage('emergency') },
+      { label: 'Via station (choose where you change)', onClick: () => openPage('via') },
       {
         label: openedAlertCount > 0 ? `Seat alerts (${openedAlertCount} open)` : `Seat alerts${seatAlerts.length ? ` (${seatAlerts.length})` : ''}`,
         onClick: () => setIsSeatAlertsOpen(true),
@@ -716,12 +819,21 @@ const MainApp: React.FC = () => {
           <WorkspaceNav
             {...navProps}
             page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : 'seathop'}
-            onSearch={() => setActiveMode('OPTIMIZER')}
+            onSearch={() => {
+              // Back to the last train search made here, or the homepage form.
+              const last = lastSearch.current;
+              openEntry('search', last?.trip || null, last?.key);
+            }}
           />
         )}
 
         {/* Main Body */}
-        {activeMode === 'AGENT' ? (
+        <EntryKeyContext.Provider value={nav.key}>
+        {isOpeningLink ? (
+          <main key="opening" id="main" tabIndex={-1} className="flex-1 w-full">
+            <p role="status" className="py-24 text-center text-[15px] text-[var(--rw-muted)]">Opening your search…</p>
+          </main>
+        ) : activeMode === 'AGENT' ? (
           <main key="agent" id="main" tabIndex={-1} className="m-page flex-1 w-full mx-auto flex flex-col min-h-0 overflow-hidden">
             <AgentChatView
               onOpenSchedule={(tNo, tName, b, a) =>
@@ -738,7 +850,7 @@ const MainApp: React.FC = () => {
               }
               onOpenExportShare={cardHandlers.onOpenExportShare}
               onSwitchToOptimizer={(orig, dest) => {
-                setActiveMode('OPTIMIZER');
+                openPage('search');
                 if (orig && dest) {
                   Promise.all([searchStations(orig), searchStations(dest)]).then(([fromMatches, toMatches]) => {
                     if (fromMatches && fromMatches.length > 0) setFromStation(fromMatches[0]);
@@ -750,23 +862,20 @@ const MainApp: React.FC = () => {
           </main>
         ) : activeMode === 'VACANCY' ? (
           <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
-            <VacancyFinderView />
+            <VacancyFinderView key={nav.key} entry={nav} onSearch={(trip) => openEntry('seathop', trip)} />
           </main>
         ) : activeMode === 'VIA' ? (
           <main key="via" id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <ViaStationView
+              key={nav.key}
+              entry={nav}
+              onSearch={(trip) => openEntry('via', trip)}
               initialFrom={fromStation}
               initialTo={toStation}
               initialDate={journeyDate}
               initialQuota={quota}
               initialClass={searchClass}
               onSearchAnyStation={(from, to, date, q, cls) => {
-                setActiveMode('OPTIMIZER');
-                setFromStation(from);
-                setToStation(to);
-                setJourneyDate(date);
-                setQuota(q);
-                setSearchClass(cls);
                 executeSearch(from, to, date, q, cls);
               }}
               onOpenSchedule={cardHandlers.onOpenSchedule}
@@ -784,6 +893,9 @@ const MainApp: React.FC = () => {
         ) : activeMode === 'TRAINBUS' || activeMode === 'EMERGENCY' ? (
           <main key={activeMode} id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <TrainBusView
+              key={nav.key}
+              entry={nav}
+              onSearch={(trip) => openEntry(nav.page, trip)}
               mode={activeMode === 'EMERGENCY' ? 'emergency' : 'mixed'}
               initialFrom={fromStation}
               initialTo={toStation}
@@ -826,19 +938,20 @@ const MainApp: React.FC = () => {
               }
               tabs={[
                 { label: 'Trains', icon: TrainFront, active: true },
-                { label: 'Train + Bus', icon: Bus, onClick: () => setActiveMode('TRAINBUS') },
-                { label: 'Reach anyhow', icon: Siren, onClick: () => setActiveMode('EMERGENCY') },
-                { label: 'Via station', icon: Waypoints, onClick: () => setActiveMode('VIA') },
-                { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
+                { label: 'Train + Bus', icon: Bus, onClick: () => openPage('trainbus') },
+                { label: 'Reach anyhow', icon: Siren, onClick: () => openPage('emergency') },
+                { label: 'Via station', icon: Waypoints, onClick: () => openPage('via') },
+                { label: 'Seat-hop', icon: Shuffle, onClick: () => openPage('seathop') },
                 { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
                 { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
-                { label: 'AI agent', icon: Bot, onClick: () => setActiveMode('AGENT') },
+                { label: 'AI agent', icon: Bot, onClick: () => openPage('agent') },
               ]}
             />
           )}
           {hasSearched ? (
             <main key="results" id="main" tabIndex={-1} className="m-page flex-1 w-full">
               <ResultsWorkspace
+                key={nav.key}
                 fromStation={fromStation}
                 toStation={toStation}
                 journeyDate={journeyDate}
@@ -873,6 +986,7 @@ const MainApp: React.FC = () => {
           )}
         </>
       )}
+        </EntryKeyContext.Provider>
 
         {!online && (
           <div role="status" className="m-pop fixed z-[60] top-3 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] whitespace-nowrap flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1B2942] text-white text-[13px] font-medium shadow-lg no-print">

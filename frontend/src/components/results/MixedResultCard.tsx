@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
 import { CLASS_NAMES, SEAT_KIND_WORD, classifySeat, dayDiff, dayOffsetLabel, prettyStation, shortDate, shortSeatStatus, shortChance } from './resultUtils';
 import type { SeatKind } from './resultUtils';
+import { LowestFareBadge, LowestFareRing } from './LowestFare';
 import type { ResultCardHandlers } from './ResultCard';
 import { haptic } from '../../utils/haptics';
 import { downloadIcs } from '../../utils/appExtras';
@@ -20,6 +21,8 @@ type Handlers = Pick<ResultCardHandlers, 'onOpenSchedule' | 'onOpenCoachLayout' 
 interface Props extends Handlers {
   journey: TrainBusJourney;
   mode: TrainBusMode;
+  /** The cheapest confirmed journey of the search: shown with a moving highlight. */
+  lowest?: boolean;
   expanded: boolean;
   onToggleDetails: () => void;
 }
@@ -79,7 +82,7 @@ export const ModeChain: React.FC<{ modes: ('train' | 'bus')[] }> = ({ modes }) =
   </span>
 );
 
-export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, onToggleDetails, onOpenSchedule, onOpenCoachLayout, onOpenFareBreakdown, onOpenWatchdog }) => {
+export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, lowest = false, expanded, onToggleDetails, onOpenSchedule, onOpenCoachLayout, onOpenFareBreakdown, onOpenWatchdog }) => {
   const { use12Hour } = useTheme();
   const fmt = (t: string) => (t ? formatDisplayTime(t, use12Hour) : 'Not available');
   const first = j.legs[0];
@@ -371,6 +374,7 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
   const confirmedAll = j.all_trains_confirmed && !j.has_bus;
 
   return (
+    <LowestFareRing on={lowest}>
     <article
       className={`relative itinerary-card rounded-[18px] border bg-[var(--rw-card)] shadow-[0_1px_2px_rgba(27,41,66,0.04)] ${
         confirmedAll ? 'border-[var(--rw-green-border)]' : 'border-[var(--rw-border)]'
@@ -387,6 +391,7 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
                 <Check className="w-3.5 h-3.5" aria-hidden="true" /> {j.has_bus ? 'TRAIN SEATS CONFIRMED' : 'CONFIRMED SEATS'}
               </span>
             )}
+            {lowest && <LowestFareBadge hasBus={j.has_bus} />}
             {multi && <h3 className="text-[15px] sm:text-[16px] font-bold text-[var(--rw-text)]">{title}</h3>}
           </div>
           <p className="text-[13px] text-[var(--rw-muted)] mt-1">{subtitle}</p>
@@ -464,5 +469,6 @@ export const MixedResultCard: React.FC<Props> = ({ journey: j, mode, expanded, o
         </div>
       )}
     </article>
+    </LowestFareRing>
   );
 };

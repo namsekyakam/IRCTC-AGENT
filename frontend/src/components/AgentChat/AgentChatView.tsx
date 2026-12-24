@@ -27,6 +27,7 @@ import type { ChatMessage, ChatSession, AgentStep, RouteItinerary } from '../../
 import { streamAgentChat } from '../../services/api';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { ItineraryCard } from '../ItineraryCard';
+import { lowestRoute } from '../results/LowestFare';
 import { ToolExecutionModal } from './ToolExecutionModal';
 
 interface AgentChatViewProps {
@@ -810,8 +811,10 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                         {hasRoutes && (() => {
                           const dedupedRoutes = deduplicateClientRoutes(msg.routes || []);
                           const isExpanded = Boolean(expandedRoutes[msg.id]);
-                          const visibleRoutes = isExpanded ? dedupedRoutes : dedupedRoutes.slice(0, 3);
-                          const remainingCount = dedupedRoutes.length - 3;
+                          const lowestId = lowestRoute(dedupedRoutes)?.id; // always shown, even below the top 3
+                          const topRoutes = dedupedRoutes.filter((r, i) => i < 3 || r.id === lowestId);
+                          const visibleRoutes = isExpanded ? dedupedRoutes : topRoutes;
+                          const remainingCount = dedupedRoutes.length - topRoutes.length;
                           const confirmedCount = dedupedRoutes.filter(
                             (r) => r.booking_confidence === 'CONFIRMED'
                           ).length;
@@ -839,6 +842,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                                   <ItineraryCard
                                     key={route.id}
                                     itinerary={route}
+                                    lowest={route.id === lowestId}
                                     onOpenSchedule={(tNo, tName, b, a) =>
                                       onOpenSchedule?.(tNo, tName, b, a)
                                     }

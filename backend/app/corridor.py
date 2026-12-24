@@ -5,7 +5,7 @@ dynamically selecting the most optimal transit junctions along the natural trave
 """
 
 from dataclasses import dataclass
-from typing import List
+from typing import Dict, List, Tuple
 
 try:
     from app.stations import (
@@ -214,8 +214,9 @@ def _nearest_junction(end, other, direct: float):
     return best and best[1:]
 
 
-def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8, max_detour: float = 1.35) -> List[CorridorHub]:
-    """Big junctions along the way, best first: a short detour, spread along the route."""
+def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8, max_detour: float = 1.35, near_ends: bool = True) -> List[CorridorHub]:
+    """Big junctions along the way, best first: a short detour, spread along the route.
+    near_ends adds up to two more, one close to each end."""
     o = STATIONS_BY_CODE.get(origin_code.upper())
     d = STATIONS_BY_CODE.get(destination_code.upper())
     if not o or not d:
@@ -230,6 +231,9 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
         max_detour = max(max_detour, 1.6)
     skip = {c for c in (o.cluster_id, d.cluster_id) if c}
     found = []
+    # Junctions just inside that limit (Rewari, 75 km from Delhi) can still be where the cheap
+    # trains cross, so the best one near each end is added on top of the usual list.
+    closer: Dict[str, Tuple[float, CorridorHub]] = {}
     seen = set()
     for code in dict.fromkeys(list(RAIL_HUBS) + (FEEDER_HUBS if short else [])):
         s = STATIONS_BY_CODE.get(code)
@@ -237,7 +241,7 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
             continue
         d1 = haversine_distance(o.lat, o.lon, s.lat, s.lon)
         d2 = haversine_distance(s.lat, s.lon, d.lat, d.lon)
-        if d1 < nearest or d2 < nearest:
+        if min(d1, d2) < 0.75 * nearest or min(d1, d2) < 25:
             continue
         ratio = (d1 + d2) / direct
         if ratio > max_detour:
@@ -246,9 +250,15 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
         key = s.cluster_id or s.city.lower()
         if key in seen:
             continue
+        hub = CorridorHub(s.code, s.name, s.city, s.state, round(ratio, 3), round(d1 + d2, 1),
+                          "PRIMARY" if ratio <= 1.15 else "SECONDARY", ratio > 1.3)
+        if min(d1, d2) < nearest:
+            side = "start" if d1 < d2 else "end"
+            if side not in closer or rank < closer[side][0]:
+                closer[side] = (rank, hub)
+            continue
         seen.add(key)
-        found.append((d1 / (d1 + d2), rank, CorridorHub(s.code, s.name, s.city, s.state, round(ratio, 3), round(d1 + d2, 1),
-                                 "PRIMARY" if ratio <= 1.15 else "SECONDARY", ratio > 1.3)))
+        found.append((d1 / (d1 + d2), rank, hub))
     # Spread hubs along the route: the best one in each stretch first, then the next best.
     found.sort(key=lambda x: x[1])
     picked: List[CorridorHub] = []
@@ -272,7 +282,11 @@ def select_rail_hubs(origin_code: str, destination_code: str, max_hubs: int = 8,
         if hit and hit[0].code not in [h.station_code for h in picked + extra]:
             s, km = hit
             extra.append(CorridorHub(s.code, s.name, s.city, s.state, round(km / direct, 3), round(km, 1), "PRIMARY", False))
-    return extra + picked[:max(0, max_hubs - len(extra))]
+    listed = extra + picked[:max(0, max_hubs - len(extra))]
+    if not near_ends:
+        return listed
+    towns = {h.city.lower() for h in listed}
+    return listed + [h for _rank, h in closer.values() if h.city.lower() not in towns]
 
 
 def select_change_stations(origin_code: str, destination_code: str) -> List[CorridorHub]:

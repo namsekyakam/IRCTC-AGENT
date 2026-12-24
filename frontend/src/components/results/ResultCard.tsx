@@ -21,6 +21,7 @@ import {
   shortChance,
 } from './resultUtils';
 import type { SeatKind } from './resultUtils';
+import { LowestFareBadge, LowestFareRing } from './LowestFare';
 import { haptic } from '../../utils/haptics';
 import { downloadIcs } from '../../utils/appExtras';
 
@@ -38,6 +39,8 @@ interface ResultCardProps extends ResultCardHandlers {
   quota: string;
   compared: boolean;
   compareDisabled: boolean;
+  /** The cheapest confirmed journey of the search: shown with a moving highlight. */
+  lowest?: boolean;
   onToggleCompare: () => void;
   expanded: boolean;
   onToggleDetails: () => void;
@@ -80,6 +83,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   searchedClass,
   quota,
   compared,
+  lowest = false,
   compareDisabled,
   onToggleCompare,
   expanded,
@@ -388,6 +392,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   );
 
   return (
+    <LowestFareRing on={lowest}>
     <article
       className={`relative itinerary-card rounded-[18px] border bg-[var(--rw-card)] shadow-[0_1px_2px_rgba(27,41,66,0.04)] ${
         compared ? 'border-[var(--rw-primary)]' : confirmed ? 'border-[var(--rw-green-border)]' : 'border-[var(--rw-border)]'
@@ -404,6 +409,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                 <Check className="w-3.5 h-3.5" aria-hidden="true" /> CONFIRMED SEATS
               </span>
             )}
+            {lowest && <LowestFareBadge />}
             {anyDeparted && <span className="text-[11px] font-bold uppercase text-[var(--rw-red)]">Departed</span>}
             {isTransfer && <h3 className="text-[15px] sm:text-[16px] font-bold text-[var(--rw-text)]">{title}</h3>}
           </div>
@@ -526,5 +532,6 @@ export const ResultCard: React.FC<ResultCardProps> = ({
         </div>
       )}
     </article>
+    </LowestFareRing>
   );
 };

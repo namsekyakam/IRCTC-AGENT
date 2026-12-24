@@ -23,10 +23,13 @@ import { useToast } from './Toast';
 import { useTheme } from '../context/ThemeContext';
 import { formatDisplayTime, localIsoDate } from '../utils/time';
 import { classifySeat } from './results/resultUtils';
+import { LowestFareBadge, LowestFareRing } from './results/LowestFare';
 import { StationArrow } from './StationArrow';
 
 interface ItineraryCardProps {
   itinerary: RouteItinerary;
+  /** The cheapest confirmed option: shown with a moving highlight. */
+  lowest?: boolean;
   fromName?: string;
   toName?: string;
   doj?: string;
@@ -93,6 +96,7 @@ const CLASS_FULL_NAMES: Record<string, string> = {
 
 export const ItineraryCard: React.FC<ItineraryCardProps> = ({
   itinerary,
+  lowest = false,
   fromName = '',
   toName = '',
   doj = '',
@@ -322,6 +326,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
   };
 
   return (
+    <LowestFareRing on={lowest}>
     <div className={`itinerary-card bg-white dark:bg-zinc-900 border-2 rounded-xl p-4 sm:p-5 shadow-xs transition-all ${statusTheme.ring}`}>
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-zinc-100 dark:border-zinc-800">
@@ -340,6 +345,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
               {statusTheme.icon}
               {statusTheme.label}
             </span>
+            {lowest && <LowestFareBadge />}
 
             {itinerary.confirmation_probability && itinerary.confirmation_probability < 100 && (
               <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono border border-zinc-800 dark:border-zinc-700 text-zinc-800 dark:text-zinc-300">
@@ -514,5 +520,6 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
         </div>
       </div>
     </div>
+    </LowestFareRing>
   );
 };

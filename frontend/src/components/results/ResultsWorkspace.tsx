@@ -3,12 +3,13 @@ import { ArrowRight, X, RefreshCw, AlertCircle, ChevronDown, Check, TrainFront, 
 import { haptic } from '../../utils/haptics';
 import type { MultiDateItem, RouteItinerary, StationItem, TrainBusChecked, TrainBusJourney } from '../../types';
 import { getMultiDateAvailability, getTrainBus, searchStations } from '../../services/api';
-import type { ViaChecked } from '../../services/api';
+import type { SearchChecked, ViaChecked } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
 import { formatDisplayTime } from '../../utils/time';
 import { ResultCard } from './ResultCard';
 import { MixedResultCard } from './MixedResultCard';
+import { CoverageNote, IncompleteNotice } from './SearchNotes';
 import type { ResultCardHandlers } from './ResultCard';
 import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
 import { QuickFilters } from './QuickFilters';
@@ -16,6 +17,7 @@ import type { ResultFilters } from './FiltersPanel';
 import {
   classLabel,
   depSortKey,
+  forClass,
   formatDayMonth,
   formatLongDate,
   isChange,
@@ -49,6 +51,8 @@ interface ResultsWorkspaceProps extends ResultCardHandlers {
   isSearching: boolean;
   searchStatusText: string;
   fetchedAt: string | null;
+  /** What the normal search checked (the via search passes viaChecked). */
+  checked?: SearchChecked | null;
   searchError: string | null;
   editOpen: boolean;
   onEditSearch: () => void;
@@ -115,6 +119,7 @@ const DateSelector: React.FC<{
 
   const summaryText = (d?: MultiDateItem): string | null => {
     if (!d) return null;
+    if (d.unknown) return "Couldn't check";
     if (d.total_direct_trains === 0) return 'No direct trains';
     if (d.confirmed_trains > 0) return `${d.confirmed_trains} direct with seats`;
     if (d.rac_trains > 0) return `RAC on ${d.rac_trains} direct`;
@@ -241,6 +246,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     isSearching,
     searchStatusText,
     fetchedAt,
+    checked = null,
     searchError,
     editOpen,
     onEditSearch,
@@ -354,10 +360,10 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   }, [wantMore, moreKey]);
 
   // Normal results already cover direct trains and one change: show a two-train journey from
-  // this search only when it uses trains the normal results don't have together.
+  // this search unless the normal results have the same two trains confirmed.
   const moreJourneys = useMemo(() => {
     if (filters.maxLegs < 3 || !more || more.key !== moreKey) return [];
-    const known = new Set(routes.map((r) => r.legs.map((l) => l.train_no).join('>')));
+    const known = new Set(routes.filter(hasConfirmedSeats).map((r) => r.legs.map((l) => l.train_no).join('>')));
     const q = filters.trainText.toLowerCase().trim();
     return more.journeys.filter((j) => {
       if (j.leg_count > filters.maxLegs) return false;
@@ -400,7 +406,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   const filtered = useMemo(() => {
     const f = filters;
     const q = f.trainText.toLowerCase().trim();
-    return routes.filter((it) => {
+    return routes.map((r) => forClass(r, f.travelClass)).filter((it) => {
       if (!f.includeTicketTricks && it.lifehack_type) return false;
       if (f.onlyAvailable && it.booking_confidence !== 'CONFIRMED') return false;
       if (f.category !== 'ALL') {
@@ -451,6 +457,10 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     });
     return sorted;
   }, [filtered, view, sortBy]);
+
+  // Journeys the class filter alone removes, because one of the trains doesn't have that class.
+  const withoutClass =
+    filters.travelClass === 'ALL' ? 0 : routes.filter((r) => !r.legs.every((l) => filters.travelClass in (l.seats || {}))).length;
 
   const activeFilterCount = countActiveFilters(filters, searchClass);
   const compareItems = compareIds.map((id) => routes.find((r) => r.id === id)).filter(Boolean) as RouteItinerary[];
@@ -710,6 +720,19 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       </div>
 
       {/* 6. Results list */}
+      {!isSearching && !searchError && view !== 'MORE' && <IncompleteNotice checked={viaStation ? viaChecked : checked} onRetry={onRefresh} />}
+      {!isSearching && !searchError && view !== 'MORE' && withoutClass > 0 && (
+        <p className="mb-4 text-[13px] text-[var(--rw-muted)]">
+          {withoutClass} {withoutClass === 1 ? 'option is' : 'options are'} not shown because a train on it has no {classLabel(filters.travelClass)}.{' '}
+          <button
+            type="button"
+            onClick={() => setFilters((f) => ({ ...f, travelClass: 'ALL' }))}
+            className="font-semibold text-[var(--rw-primary)] hover:underline"
+          >
+            Show all classes
+          </button>
+        </p>
+      )}
       {viaStation && !isSearching && !searchError && routes.length > 0 && counts.CONFIRMED === 0 && (
         <div className="mb-4 rounded-2xl border border-[var(--rw-amber-border)] bg-[var(--rw-amber-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
           <Route className="w-5 h-5 shrink-0 text-[var(--rw-amber)]" aria-hidden="true" />
@@ -848,6 +871,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
                 </span>
               </div>
             )}
+            <CoverageNote kind={viaStation ? 'via' : 'trains'} checked={viaStation ? viaChecked : checked} />
           </>
         )}
       </div>
@@ -982,6 +1006,7 @@ const MoreChangesList: React.FC<{
   }
   return (
     <>
+      <IncompleteNotice checked={checked} onRetry={onRetry} />
       {journeys.slice(0, visible).map((j, idx) => (
         <div key={j.id} className="m-rise" style={{ '--i': Math.min(idx % 10, 8) } as React.CSSProperties}>
           <MixedResultCard
@@ -1006,6 +1031,7 @@ const MoreChangesList: React.FC<{
           </span>
         </div>
       )}
+      <CoverageNote kind="chain" checked={checked} />
     </>
   );
 };
@@ -1027,5 +1053,5 @@ function checkedText(c?: TrainBusChecked): string {
     return `The railway data source answered only ${c.searches_answered} of ${c.train_searches} searches, so this result is incomplete. Please search again in a minute.`;
   }
   if (c.trains_seen === 0) return 'We found no trains between the junctions on this route. Try another date above, or Train + Bus.';
-  return `We checked ${c.trains_seen} trains through ${c.towns} big junctions on the way, and ${c.trains_confirmed} had a confirmed seat, but none link up into a journey where every train is confirmed and each wait is 6 hours or less. If you can wait longer, use Via station. Try another date above, or Train + Bus.`;
+  return `We checked ${c.trains_seen} trains through ${c.towns} big junctions on the way, and ${c.trains_confirmed} had a confirmed seat, but none link up into a journey where every train is confirmed and each wait is 12 hours or less. If you can wait longer, use Via station. Try another date above, or Train + Bus.`;
 }

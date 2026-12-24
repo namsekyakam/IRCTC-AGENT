@@ -24,7 +24,8 @@ class ItineraryScorer:
         best_desc = "No Seats"
         best_tag = "NONE"
 
-        class_order = ["3A", "2A", "SL", "3E", "1A", "CC", "2S"]
+        class_order = ["3A", "2A", "SL", "3E", "1A", "CC", "2S", "EC"]
+        class_order += [c for c in leg.availability if c not in class_order]
         if preferred_class and preferred_class in leg.availability:
             check_classes = [preferred_class] + [c for c in class_order if c != preferred_class]
         else:

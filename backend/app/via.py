@@ -29,7 +29,6 @@ MAX_CHANGE = 18 * 60
 # A stop this long or shorter with the same train number is the same train going on.
 MAX_SAME_TRAIN_HALT = 60
 
-FARE_CLASSES = ["3A", "2A", "SL", "3E", "1A", "CC", "2S", "EC"]
 CONFIDENCE_ORDER = {"CONFIRMED": 0, "RAC": 1, "WAITLIST": 2, "REGRET": 3}
 
 TimedTrain = Tuple[Dict[str, Any], datetime.datetime, datetime.datetime]
@@ -40,10 +39,8 @@ def _has(train: Dict[str, Any], *flags: str) -> bool:
 
 
 def _bookable(train: Dict[str, Any]) -> bool:
-    """Confirmed, RAC, or a waitlist with a known chance: the same rule as the normal search."""
-    return _has(train, "is_available", "is_rac") or any(
-        c.get("is_waitlist") and "Chance" in (c.get("prediction") or "") for c in train["availability"].values()
-    )
+    """Confirmed, RAC, or a waitlist you can still join: the same rule as the normal search."""
+    return _has(train, "is_available", "is_rac", "is_waitlist")
 
 
 class ViaStationPlanner:
@@ -147,7 +144,7 @@ class ViaStationPlanner:
                 cab = max(20, int(km * 2.5 + 15))
 
         f1, f2 = t1["fares_by_class"], t2["fares_by_class"]
-        fares = {c: f1[c] + f2[c] for c in FARE_CLASSES if f1.get(c, 0) > 0 and f2.get(c, 0) > 0}
+        fares = {c: f1[c] + f2[c] for c in f1 if f1.get(c, 0) > 0 and f2.get(c, 0) > 0}
         if fares:
             best_cls = min(fares, key=fares.get)
             best_fare = fares[best_cls]

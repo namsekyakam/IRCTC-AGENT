@@ -154,6 +154,8 @@ export interface MultiDateItem {
   confirmed_trains: number;
   rac_trains: number;
   status_label: string;
+  /** The source didn't answer for this date, so the counts mean nothing. */
+  unknown?: boolean;
   lowest_fare: number;
 }
 
@@ -283,6 +285,8 @@ export interface SeatHopSuggestion {
   hub_code: string;
   hub_name: string;
   class: string;
+  /** Both parts have a confirmed seat. Otherwise at least one is RAC. */
+  confirmed?: boolean;
   leg1: { from: string; to: string; status: string };
   leg2: { from: string; to: string; status: string };
 }
@@ -300,6 +304,7 @@ export interface VacancyFinderResponse {
   availability: Record<string, { raw_status: string; is_available: boolean; is_rac: boolean; is_waitlist: boolean; is_regret: boolean }>;
   fares_by_class: Record<string, number>;
   seat_hops: SeatHopSuggestion[];
+  stops_checked?: number;
   charting_status: ChartingStatusResponse | null;
 }
 
@@ -415,4 +420,6 @@ export interface TrainBusChecked {
   trains_seen: number;
   trains_confirmed: number;
   towns: number;
+  failed?: number;
+  left_out?: number;
 }

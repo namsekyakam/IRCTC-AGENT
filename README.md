@@ -24,15 +24,16 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 
 ### 🧠 Intelligent Route Finder & Seat Discovery
 - **8,566 Indexed Stations**: Complete national station database with GPS coordinates, junction metadata, and canonical satellite cluster unifications (e.g. `NDLS`/`NZM`/`DLI` for Delhi, `SBC`/`SMVB`/`YPR` for Bengaluru).
-- **Corridor Detour Algorithm**: Computes Haversine great-circle detours ($\le 1.35$) to surface optimal transfer junctions across India.
-- **Layover Safety Buffer**: Enforces reliable connection windows (60 to 360 minutes with overnight carryover) to guarantee passengers never miss a connecting train.
+- **Corridor Detour Algorithm**: Computes Haversine great-circle detours to pick up to 14 change junctions between any two stations in India.
+- **Layover Safety Buffer**: Suggests changes of 1 to 12 hours at the same station, and at least 2 hours when the next train leaves from another station nearby.
+- **Nothing hidden silently**: every direct train and every confirmed journey found is sent to the page (up to 1,000 confirmed). The page says when more waitlisted journeys were found, when the data source did not answer some lookups, and which change stations were checked.
 - **Same-Train Split Ticketing**: Identifies confirmed seat vacancies across different station segments on the *same train* without switching coaches.
 - **Alternate Boarding Point Discovery**: Uncovers confirmed berths available from earlier origin stations with designated passenger boarding downstream.
 - **5-Day Matrix Strip**: Visual quick-picker for adjacent travel dates and quota availability (`GN`, `TQ`, `LD`, `SS`).
 
 ### 🔁 More changes when trains are full
 - **Max trains filter** (quick filters and the All filters panel): 1 = direct only, 2 = the normal search, 3 to 5 also searches longer chains of trains through towns along the way.
-- Longer chains are shown only when **every train has a confirmed seat** right now, with an hour to 6 hours at each change. Every station of the start and end city is tried (Delhi trains to Jaipur leave from Delhi Cantt). Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
+- Longer chains are shown only when **every train has a confirmed seat** right now, with 1 to 12 hours at each change. It tries every station of the start and end city, up to 10 junctions on the way, and as many days as the trip takes. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
 - **Waitlist chance**: waitlisted classes show ConfirmTkt's own estimate (for example "78% chance"), passed through as-is. We never compute or invent one.
 
 ### 🚌 Train + Bus journeys
@@ -153,7 +154,7 @@ docker run -p 8000:8000 -e CORS_ORIGINS="*" irctc-agent-backend
 | Endpoint | Method | Description |
 | :--- | :---: | :--- |
 | `/api/stations/search?q={query}` | `GET` | Autocomplete across all 8,566 Indian stations by code, name, or city. |
-| `/api/search?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | Returns scored direct and 1-transfer itineraries with live seat counts. |
+| `/api/search?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | Returns scored direct and 1-transfer itineraries with live seat counts, plus `checked` (lookups made, lookups failed, journeys left out). |
 | `/api/search/stream?from={code}&to={code}&date={DD-MM-YYYY}` | `GET` | SSE stream yielding direct trains first, followed by corridor connections. |
 | `/api/trains/{train_no}/schedule` | `GET` | Fetches halt platform schedule, timings, and route distance. |
 | `/api/trains/{train_no}/coaches` | `GET` | Fetches coach composition and berth configurations. |

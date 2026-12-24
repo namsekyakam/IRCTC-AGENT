@@ -26,7 +26,7 @@ import datetime
 import logging
 import math
 from bisect import bisect_left
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
@@ -49,15 +49,18 @@ except ImportError:
 logger = logging.getLogger("IrctcAgent.TrainBus")
 
 MAX_LEGS = 5
-MAX_TOWNS = 7            # change towns considered between start and destination
+MAX_TOWNS = 9            # change towns considered between start and destination
 MAX_DETOUR = 1.5
 MIN_TRAIN_KM = 35.0
 MIN_BUS_KM = 25.0
 MAX_BUS_KMPH = 70.0      # straight-line speed; anything faster is a timetable error
-MAX_WAIT_MIN = 6 * 60    # longest wait between two legs
+MAX_WAIT_MIN = 12 * 60   # longest wait between two legs; long routes often need a night's wait
 MAX_CITY_STATIONS = 6    # stations tried per end of a train-only search (Delhi has 6)
+TRAINS_ONLY_TOWNS = 10   # change towns considered in a train-only search
 CHANGE_PENALTY_MIN = 40  # a change "costs" this much when ranking
-MAX_RESULTS = 80
+MAX_RESULTS = 150
+MAX_PER_BACKBONE = 3     # journeys listed on the same trains with different buses
+MAX_BUS_ONLY = 20
 EMERGENCY_LEAD_MIN = 30  # emergency journeys leave at least this long from now
 
 
@@ -125,12 +128,6 @@ class Leg:
         return f"B{self.bus.trip}@{self.dep:%m%d%H%M}"
 
 
-@dataclass
-class Label:
-    arr: datetime.datetime
-    legs: List[Leg] = field(default_factory=list)
-
-
 class TrainBusPlanner:
     def __init__(self, client: AsyncTrainClient):
         self.client = client
@@ -147,8 +144,8 @@ class TrainBusPlanner:
             stops = bus.stops_near_station(code, stop_km) if bus else {}
             return Place(key, code, _city(code), p, stations, stops)
 
-        # Train-only search: every station of the city. Delhi's trains to Jaipur leave from Delhi
-        # Cantt, not Nizamuddin or New Delhi, so leaving stations out hides confirmed journeys.
+        # Train-only search: every station of the city. A train's seats depend on where you board:
+        # 12916 to Jaipur can be full from New Delhi and still have a seat from Delhi Cantt.
         ends = MAX_CITY_STATIONS if trains_only else 3
         places = [
             make("O", origin, get_cluster_station_codes(origin)[:ends], 8.0),
@@ -163,7 +160,11 @@ class TrainBusPlanner:
         # Big rail junctions on the way (where a train-to-train change works). Train-only
         # journeys use the busiest junctions spread along the route: a small junction on the
         # straight line rarely has a confirmed seat onward.
-        hubs = select_rail_hubs(origin, dest, max_hubs=MAX_TOWNS) if trains_only else select_corridor_hubs(origin, dest, max_hubs=6)
+        if trains_only:
+            hubs = select_rail_hubs(origin, dest, max_hubs=TRAINS_ONLY_TOWNS)
+        else:
+            hubs = select_corridor_hubs(origin, dest, max_hubs=6)
+            hubs += [h for h in select_rail_hubs(origin, dest, max_hubs=5) if h.station_code not in {x.station_code for x in hubs}]
         for i, h in enumerate(hubs):
             candidates[h.station_code] = (0.01 * i) if trains_only else h.detour_ratio + 0.02 * i
 
@@ -182,13 +183,13 @@ class TrainBusPlanner:
                 continue
             if s.city.lower() in cities:
                 continue
-            if _km(o, s) < 30 or _km(s, d) < 30:
+            if min(_km(o, s), _km(s, d)) < (MIN_TRAIN_KM if trains_only else 30):
                 continue
             if (_km(o, s) + _km(s, d)) / direct > MAX_DETOUR:
                 continue
             cities.add(s.city.lower())
             chosen.append(code)
-            if len(chosen) >= MAX_TOWNS:
+            if len(chosen) >= (TRAINS_ONLY_TOWNS if trains_only else MAX_TOWNS):
                 break
         for code in chosen:
             places.append(make(code, code, [code], STOP_STATION_KM))
@@ -218,18 +219,26 @@ class TrainBusPlanner:
     async def _train_links(self, places: List[Place], day: datetime.date, quota: str, mode: str) -> Tuple[Dict[Tuple[str, str], List[Leg]], Dict[str, int]]:
         """Fetch live trains for every forward pair of places, in parallel."""
         queries = []
-        d1 = day.strftime("%d-%m-%Y")
-        d2 = (day + datetime.timedelta(days=1)).strftime("%d-%m-%Y")
+        start = _station(places[0].code)
+
+        def dates_from(p: Place) -> List[str]:
+            """Every date someone starting on the day could be waiting for a train here."""
+            if p.key == "O":
+                return [day.strftime("%d-%m-%Y")]
+            km = _km(start, _station(p.code))
+            first, last = int(km / 100 // 24), 1 + int((km / 45) // 24)
+            return [(day + datetime.timedelta(days=i)).strftime("%d-%m-%Y") for i in range(first, last + 1)]
+
         for a in places:
             for b in places:
                 if b.progress <= a.progress or a.key == b.key:
                     continue
-                if a.key == "O" and b.key == "D" and mode in ("mixed", "trains"):
+                if a.key == "O" and b.key == "D" and mode == "mixed":
                     continue  # a direct train is the normal train search
                 sa, sb = _station(a.code), _station(b.code)
                 if not sa or not sb or _km(sa, sb) < MIN_TRAIN_KM:
                     continue
-                dates = [d1] if a.key == "O" else [d1, d2]
+                dates = dates_from(a)
                 for src in a.stations:
                     for dst in b.stations:
                         for dt in dates:
@@ -238,10 +247,12 @@ class TrainBusPlanner:
         links: Dict[Tuple[str, str], List[Leg]] = {}
         seen = set()
         stats = {"train_searches": len(queries), "searches_answered": 0, "trains_seen": 0, "trains_confirmed": 0}
+        cached = getattr(self.client, "_cache", {})
         for q, res in zip(queries, results):
-            if isinstance(res, Exception) or not res:
+            if isinstance(res, Exception):
                 continue
-            stats["searches_answered"] += 1
+            if res or f"{q[2]}:{q[3]}:{q[4]}:{quota.upper()}" in cached:
+                stats["searches_answered"] += 1
             for t in res:
                 try:
                     dep = datetime.datetime.strptime(f"{t['doj']} {t['departure_time']}", "%d-%m-%Y %H:%M")
@@ -254,16 +265,90 @@ class TrainBusPlanner:
                 stats["trains_seen"] += 1
                 if _confirmed(t):
                     stats["trains_confirmed"] += 1
-                if mode in ("emergency", "trains") and not _confirmed(t):
+                if mode == "emergency" and not _confirmed(t):
                     continue
                 arr = dep + datetime.timedelta(minutes=parse_duration_to_minutes(t.get("duration", "")))
                 links.setdefault((q[0], q[1]), []).append(Leg("train", q[0], q[1], dep, arr, train=t))
-        if mode == "trains":
-            by_key = {p.key: p for p in places}
-            links = {k: self._one_boarding(v, by_key[k[0]], by_key[k[1]]) for k, v in links.items()}
         for lst in links.values():
             lst.sort(key=lambda l: l.dep)
         logger.info("Train + bus: %d train searches, %d linked pairs", len(queries), len(links))
+        return links, stats
+
+    async def _onward_trains(self, places: List[Place], day: datetime.date, quota: str, max_legs: int) -> Tuple[Dict[Tuple[str, str], List[Leg]], Dict[str, int]]:
+        """Confirmed trains for a train-only search, town by town along the way.
+
+        Trains out of a town are fetched only for the days you can actually be there, worked out
+        from the confirmed trains that reach it. So a long trip gets its third or fourth day,
+        and towns nobody can reach cost no searches."""
+        order = sorted(places, key=lambda p: p.progress)
+        links: Dict[Tuple[str, str], List[Leg]] = {}
+        # place -> [(leg that got you there, how many trains it took)]
+        reached: Dict[str, List[Tuple[Leg, int]]] = {p.key: [] for p in places}
+        stats = {"train_searches": 0, "searches_answered": 0, "trains_seen": 0, "trains_confirmed": 0}
+        buffer, longest = datetime.timedelta(minutes=60), datetime.timedelta(minutes=MAX_WAIT_MIN)
+
+        for a in order:
+            if a.key == "D":
+                continue
+            queries = []
+            for b in order:
+                if b.progress <= a.progress or (a.key == "O" and b.key == "D"):
+                    continue
+                sa, sb = _station(a.code), _station(b.code)
+                if _km(sa, sb) < MIN_TRAIN_KM:
+                    continue
+                days: Set[datetime.date] = {day} if a.key == "O" else set()
+                for leg, n in reached[a.key]:
+                    # The last train allowed has to end at the destination.
+                    if n < max_legs and (b.key == "D" or n + 1 < max_legs):
+                        lo, hi = (leg.arr + buffer).date(), (leg.arr + longest).date()
+                        days |= {lo, hi}
+                queries += [(b, src, dst, d) for src in a.stations for dst in b.stations for d in sorted(days)]
+            results = await asyncio.gather(
+                *(self.client.fetch_trains(src, dst, d.strftime("%d-%m-%Y"), quota) for _b, src, dst, d in queries), return_exceptions=True
+            )
+            stats["train_searches"] += len(queries)
+            found: Dict[str, Dict[Tuple[str, str, str, datetime.datetime], Leg]] = {}
+            seen = set()
+            cached = getattr(self.client, "_cache", {})
+            for (b, src, dst, d), res in zip(queries, results):
+                if isinstance(res, Exception):
+                    continue
+                # An empty list means "no trains" or a failed call; only real answers are cached.
+                if res or f"{src}:{dst}:{d:%d-%m-%Y}:{quota.upper()}" in cached:
+                    stats["searches_answered"] += 1
+                for t in res:
+                    try:
+                        dep = datetime.datetime.strptime(f"{t['doj']} {t['departure_time']}", "%d-%m-%Y %H:%M")
+                    except (KeyError, ValueError):
+                        continue
+                    minutes = parse_duration_to_minutes(t.get("duration", ""))
+                    if minutes <= 0:
+                        continue
+                    if (b.key, t["train_number"], dep) not in seen:
+                        seen.add((b.key, t["train_number"], dep))
+                        stats["trains_seen"] += 1
+                        stats["trains_confirmed"] += _confirmed(t)
+                    if _confirmed(t):
+                        key = (t["train_number"], t["from_station"], t["to_station"], dep)
+                        found.setdefault(b.key, {})[key] = Leg("train", a.key, b.key, dep, dep + datetime.timedelta(minutes=minutes), train=t)
+            for b in order:
+                if b.key not in found:
+                    continue
+                legs = list(found[b.key].values())
+                if a.key == "O" or b.key == "D":
+                    legs = self._one_boarding(legs, a, b)
+                legs.sort(key=lambda l: l.dep)
+                links[(a.key, b.key)] = legs
+                for l in legs:
+                    if a.key == "O":
+                        reached[b.key].append((l, 1))
+                        continue
+                    used = [n for prev, n in reached[a.key]
+                            if n < max_legs and prev.arr + buffer <= l.dep <= prev.arr + longest and self._walkable(prev, l)]
+                    if used:
+                        reached[b.key].append((l, min(used) + 1))
+        logger.info("Train-only: %d train searches, %d linked pairs", stats["train_searches"], len(links))
         return links, stats
 
     @staticmethod
@@ -335,17 +420,21 @@ class TrainBusPlanner:
         places = await asyncio.to_thread(self._places, bus, origin_code, dest_code, mode == "trains")
         by_key = {p.key: p for p in places}
         order = sorted(places, key=lambda p: p.progress)
-        trains, stats = await self._train_links(places, day, quota, mode)
+        if mode == "trains":
+            trains, stats = await self._onward_trains(places, day, quota, max_legs)
+        else:
+            trains, stats = await self._train_links(places, day, quota, mode)
 
         start_lo = datetime.datetime.combine(day, datetime.time())
         start_hi = start_lo + datetime.timedelta(hours=23, minutes=59)
-        if mode == "emergency":
-            earliest = now_ist().replace(tzinfo=None) + datetime.timedelta(minutes=EMERGENCY_LEAD_MIN)
-            start_lo = max(start_lo, earliest)
+        # Nothing that has already left. "Reach anyhow" also leaves time to get to the station.
+        lead = datetime.timedelta(minutes=EMERGENCY_LEAD_MIN if mode == "emergency" else 0)
+        start_lo = max(start_lo, now_ist().replace(tzinfo=None) + lead)
 
         # Every link, sorted by departure, worked out once per pair of places.
         horizon_lo = start_lo
-        horizon_hi = datetime.datetime.combine(day, datetime.time()) + datetime.timedelta(days=2)
+        trip_km = _km(_station(origin_code), _station(dest_code))
+        horizon_hi = datetime.datetime.combine(day, datetime.time()) + datetime.timedelta(days=2 + int((trip_km / 45) // 24))
         links: Dict[Tuple[str, str], List[Leg]] = {}
         for a in order:
             for b in order:
@@ -358,56 +447,46 @@ class TrainBusPlanner:
                     lst.sort(key=lambda l: l.dep)
                     links[(a.key, b.key)] = lst
         link_deps = {k: [l.dep for l in v] for k, v in links.items()}
+        buses = {}
+        for k, v in links.items():
+            only = [l for l in v if l.mode == "bus"]
+            buses[k] = ([l.dep for l in only], only)
 
-        def earliest(a: Place, b: Place, prev: Leg, ready: datetime.datetime) -> Optional[Leg]:
-            """The link from a to b that gets there first, leaving after the change time."""
-            lst = links.get((a.key, b.key))
-            if not lst:
-                return None
-            lo = ready + datetime.timedelta(minutes=20)  # the shortest change (bus to bus)
-            hi = ready + datetime.timedelta(minutes=MAX_WAIT_MIN)
-            best: Optional[Leg] = None
-            for i in range(bisect_left(link_deps[(a.key, b.key)], lo), len(lst)):
-                c = lst[i]
-                if c.dep > hi or (best and c.dep >= best.arr):
-                    break
-                if c.dep < ready + datetime.timedelta(minutes=self._buffer(prev, c.mode, a)):
-                    continue
-                if prev.mode == "train" and c.mode == "train" and not self._walkable(prev, c):
-                    continue
-                if best is None or c.arr < best.arr or (c.arr == best.arr and c.mode == "train"):
-                    best = c
-            return best
-
-        # Train-only: the exact earliest way on from a leg with exactly k more legs. The step by
-        # step search below keeps only the earliest arrival at each town, and that can strand
-        # you: reaching Kota at 22:50 means too long a wait for the 05:45, reaching it at 02:00
+        # The exact earliest way on from a leg, with exactly k more legs that include the given
+        # kinds. Keeping only the earliest arrival at each town would be quicker but can strand
+        # you: reaching Kota at 16:00 means too long a wait for the 05:45, reaching it at 02:00
         # doesn't. What can follow depends only on the leg itself, so each is worked out once.
-        onward: Dict[Tuple[int, int], Optional[List[Leg]]] = {}
+        onward: Dict[Tuple[int, int, frozenset], Optional[List[Leg]]] = {}
+        shortest = datetime.timedelta(minutes=20)  # bus to bus
 
-        def best_onward(leg: Leg, k: int) -> Optional[List[Leg]]:
+        def best_onward(leg: Leg, k: int, need: frozenset) -> Optional[List[Leg]]:
             if k == 0:
-                return [] if leg.to == "D" else None
-            if leg.to == "D":
+                return [] if leg.to == "D" and not need else None
+            if leg.to == "D" or len(need) > k:
                 return None
-            memo = (id(leg), k)
+            memo = (id(leg), k, need)
             if memo in onward:
                 return onward[memo]
             a, best = by_key[leg.to], None
-            lo = leg.arr + datetime.timedelta(minutes=self._buffer(leg, "train", a))
             hi = leg.arr + datetime.timedelta(minutes=MAX_WAIT_MIN)
+            ready = {m: leg.arr + datetime.timedelta(minutes=self._buffer(leg, m, a)) for m in ("train", "bus")}
             for b in order:
                 lst = links.get((a.key, b.key))
-                if not lst or (k == 1 and b.key != "D"):
+                if not lst or (k == 1) != (b.key == "D"):
                     continue
-                for i in range(bisect_left(link_deps[(a.key, b.key)], lo), len(lst)):
+                for i in range(bisect_left(link_deps[(a.key, b.key)], leg.arr + shortest), len(lst)):
                     c = lst[i]
-                    if c.dep > hi:
+                    if c.dep > hi or (best and c.dep >= best[-1].arr):
                         break
-                    if not self._walkable(leg, c):
+                    if c.dep < ready[c.mode] or (best and c.arr >= best[-1].arr):
                         continue
-                    rest = best_onward(c, k - 1)
-                    if rest is not None and (best is None or (rest or [c])[-1].arr < best[-1].arr):
+                    if leg.mode == "train" and c.mode == "train" and not self._walkable(leg, c):
+                        continue
+                    rest = best_onward(c, k - 1, need - {c.mode})
+                    if rest is None:
+                        continue
+                    end = (rest or [c])[-1].arr
+                    if best is None or end < best[-1].arr:
                         best = [c] + rest
             onward[memo] = best
             return best
@@ -432,42 +511,18 @@ class TrainBusPlanner:
             firsts += slots.values()
 
         found: Dict[str, List[Leg]] = {}
+        both = frozenset(("train", "bus")) if mode == "mixed" else frozenset()
         for first in firsts:
-            if mode == "trains":
-                for k in range(1, max_legs):
-                    rest = best_onward(first, k)
-                    if rest:
-                        legs = [first] + rest
-                        found["|".join(l.ident() for l in legs)] = legs
-                continue
-            # labels[place][legs used] = the earliest arrival there with that many legs
-            labels: Dict[str, Dict[int, Label]] = {p.key: {} for p in places}
-            labels[first.to][1] = Label(first.arr, [first])
-            for a in order:
-                if a.progress < by_key[first.to].progress or a.key == "D":
-                    continue
-                for n, lab in list(labels[a.key].items()):
-                    if n >= max_legs:
-                        continue
-                    for b in order:
-                        if b.progress <= a.progress:
-                            continue
-                        best = earliest(a, b, lab.legs[-1], lab.arr)
-                        if not best:
-                            continue
-                        cur = labels[b.key].get(n + 1)
-                        if cur is None or best.arr < cur.arr:
-                            labels[b.key][n + 1] = Label(best.arr, lab.legs + [best])
-            for lab in labels["D"].values():
-                legs = lab.legs
-                modes = {l.mode for l in legs}
-                if mode == "mixed" and modes != {"train", "bus"}:
-                    continue
-                found["|".join(l.ident() for l in legs)] = legs
+            for k in range(0 if mode == "emergency" else 1, max_legs):
+                rest = best_onward(first, k, both - {first.mode})
+                if rest is not None:
+                    legs = [first] + rest
+                    found["|".join(l.ident() for l in legs)] = legs
 
-        journeys = [self._journey(legs, by_key, bus, quota, mode) for legs in found.values()]
-        journeys = self._prune(journeys)
+        journeys = [self._journey(legs, by_key, bus, quota, mode, buses) for legs in found.values()]
+        journeys, similar = self._prune(journeys)
         journeys.sort(key=lambda j: j["score"])
+        left_out = similar + max(0, len(journeys) - MAX_RESULTS)
         for i, j in enumerate(journeys):
             j["rank"] = i + 1
         journeys = journeys[:MAX_RESULTS]
@@ -481,7 +536,7 @@ class TrainBusPlanner:
             ],
             "bus_data_available": bus is not None,
             # What was checked, so the page can say why nothing was found.
-            "checked": dict(stats, towns=len(order) - 2),
+            "checked": dict(stats, towns=len(order) - 2, left_out=left_out),
             "bus_stops_near_origin": len(o.stops),
             "bus_stops_near_destination": len(by_key["D"].stops),
             "source": {
@@ -494,10 +549,11 @@ class TrainBusPlanner:
     # ---------- shaping results ----------
 
     @staticmethod
-    def _prune(journeys: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _prune(journeys: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
         """Drop a journey when another leaves no earlier, arrives no later, uses no more legs
-        and is at least as sure (confirmed trains, no more buses). Then keep at most two
-        journeys built on the same trains, so the list isn't one train with many buses."""
+        and is at least as sure (confirmed trains, no more buses). Then keep a few
+        journeys built on the same trains, so the list isn't one train with many buses. Also
+        returns how many of those were left out."""
         ordered = sorted(journeys, key=lambda j: j["dep"], reverse=True)
         ordered.sort(key=lambda j: (j["arr"], j["leg_count"]))
         keep: List[Dict[str, Any]] = []
@@ -511,27 +567,29 @@ class TrainBusPlanner:
             keep.append(j)
         per_backbone: Dict[str, int] = {}
         out = []
-        bus_only = 0
+        bus_only = left = 0
         for j in sorted(keep, key=lambda j: j["score"]):
             if not j["train_legs"]:
                 bus_only += 1
-                if bus_only > 8:
+                if bus_only > MAX_BUS_ONLY:
+                    left += 1
                     continue
             trains = ",".join(l["train_no"] for l in j["legs"] if l["mode"] == "train")
             backbone = trains or j["pattern"] + j["dep"][:13]
-            if per_backbone.get(backbone, 0) >= 2:
+            if per_backbone.get(backbone, 0) >= MAX_PER_BACKBONE:
+                left += 1
                 continue
             per_backbone[backbone] = per_backbone.get(backbone, 0) + 1
             out.append(j)
-        return out
+        return out, left
 
-    def _journey(self, legs: List[Leg], places: Dict[str, Place], bus: Optional[BusTimetable], quota: str, mode: str) -> Dict[str, Any]:
+    def _journey(self, legs: List[Leg], places: Dict[str, Place], bus: Optional[BusTimetable], quota: str, mode: str, buses: Dict[Tuple[str, str], Tuple[List, List[Leg]]]) -> Dict[str, Any]:
         out_legs = []
         for i, l in enumerate(legs):
             if l.mode == "train":
                 out_legs.append(self._train_leg(l, quota))
             else:
-                out_legs.append(self._bus_leg(l, places, bus, legs[i + 1] if i + 1 < len(legs) else None))
+                out_legs.append(self._bus_leg(l, places, bus, legs[i + 1] if i + 1 < len(legs) else None, buses[(l.frm, l.to)]))
         changes = []
         for i in range(len(legs) - 1):
             a, b = legs[i], legs[i + 1]
@@ -616,14 +674,17 @@ class TrainBusPlanner:
             "seat_kind": _seat_kind(t),
         }
 
-    def _bus_leg(self, l: Leg, places: Dict[str, Place], bus: BusTimetable, nxt: Optional[Leg]) -> Dict[str, Any]:
+    def _bus_leg(self, l: Leg, places: Dict[str, Place], bus: BusTimetable, nxt: Optional[Leg], same_way: Tuple[List, List[Leg]]) -> Dict[str, Any]:
         r = l.bus
         info = bus.trip_info(r.trip)
         a, b = places[l.frm], places[l.to]
         # Backup buses: later buses on the same stretch that still make the next leg.
         latest = (nxt.dep - datetime.timedelta(minutes=30)) if nxt else r.arr + datetime.timedelta(hours=4)
         backups, seen = [], {(r.dep, r.trip)}
-        for alt in sorted(self._bus_options(bus, a, b, r.dep + datetime.timedelta(minutes=10), r.dep + datetime.timedelta(hours=6)), key=lambda x: x.dep):
+        deps, options = same_way
+        for alt in options[bisect_left(deps, r.dep + datetime.timedelta(minutes=10)):]:
+            if len(backups) == 3 or alt.dep > r.dep + datetime.timedelta(hours=6):
+                break
             if alt.arr > latest or (alt.dep, alt.bus.trip) in seen:
                 continue
             seen.add((alt.dep, alt.bus.trip))
@@ -648,6 +709,6 @@ class TrainBusPlanner:
                     "operator": bus.trip_info(x.bus.trip)["operator"],
                     "from_stop": _title(bus.stop_names[x.bus.from_stop]),
                 }
-                for x in backups[:3]
+                for x in backups
             ],
         }

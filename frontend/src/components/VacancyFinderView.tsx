@@ -377,6 +377,11 @@ export const VacancyFinderView: React.FC = () => {
           </div>
 
           {/* Smart Multi-Segment Seat Hopping Path */}
+          {result.found && result.seat_hops.length === 0 && !!result.stops_checked && (
+            <p className="text-xs text-[var(--rw-muted)]">
+              No split into two tickets has seats right now. We checked {result.stops_checked} of this train's stops.
+            </p>
+          )}
           {result.seat_hops.length > 0 && (
             <div className="border-2 border-dashed border-[var(--rw-green-border)] bg-[var(--rw-green-soft)] rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2 font-bold text-[var(--rw-green)]">
@@ -392,7 +397,7 @@ export const VacancyFinderView: React.FC = () => {
                     <div className="font-bold text-sm text-[var(--rw-text)]">{hop.class} — Live: {hop.leg1.status}</div>
                     <div className="text-xs text-[var(--rw-muted)]">{hop.leg1.from} → {hop.leg1.to}</div>
                   </div>
-                  <div className="flex items-center justify-center w-9 h-9 rounded-full bg-[var(--rw-chip)] border border-[var(--rw-border)] mx-auto">
+                  <div className="flex items-center justify-center w-9 h-9 rounded-full bg-[var(--rw-chip)] border border-[var(--rw-border)] mx-auto" title={hop.confirmed ? 'Both parts confirmed' : 'At least one part is RAC'}>
                     <Shuffle className="w-4 h-4 text-[var(--rw-muted)]" />
                   </div>
                   <div>
@@ -405,8 +410,8 @@ export const VacancyFinderView: React.FC = () => {
                 </div>
               ))}
               <p className="text-[11px] italic text-[var(--rw-muted)]">
-                * Based on live class-wise availability for the same train via {result.seat_hops[0].hub_name} ({result.seat_hops[0].hub_code}).
-                Book both legs under Current Booking on IRCTC, or board with official TTE permission.
+                Each option is the same train booked as two tickets, one for each part, and you may need to change seats in between.
+                {result.stops_checked ? ` We checked ${result.stops_checked} of this train's stops.` : ''} Confirm both parts on IRCTC before you pay for either.
               </p>
             </div>
           )}

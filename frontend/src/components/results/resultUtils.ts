@@ -172,6 +172,28 @@ export function withLegDates(it: RouteItinerary, journeyIso: string): RouteItine
   };
 }
 
+/**
+ * The itinerary as it stands for one class: with "3A" chosen, a confirmed Sleeper seat must
+ * not make it look confirmed, and the fare must be the 3A fare.
+ */
+export function forClass(it: RouteItinerary, cls: string): RouteItinerary {
+  if (cls === 'ALL' || !it.legs.length || !it.legs.every((l) => cls in (l.seats || {}))) return it;
+  const kinds = it.legs.map((l) => classifySeat(l.seats[cls]));
+  const fares = it.legs.map((l) => l.fares?.[cls] || 0);
+  return {
+    ...it,
+    booking_confidence: kinds.every((k) => k === 'available')
+      ? 'CONFIRMED'
+      : kinds.some((k) => k === 'closed' || k === 'unknown')
+      ? 'REGRET'
+      : kinds.some((k) => k === 'waitlist')
+      ? 'WAITLIST'
+      : 'RAC',
+    best_fare: fares.every((f) => f > 0) ? fares.reduce((a, b) => a + b, 0) : 0,
+    best_fare_class: cls,
+  };
+}
+
 /** Seats shown as Available on the itinerary (what the old "Confirmed" tab used). */
 export const hasConfirmedSeats = (it: RouteItinerary): boolean => it.booking_confidence === 'CONFIRMED';
 

@@ -22,6 +22,7 @@ import type { RouteItinerary } from '../types';
 import { useToast } from './Toast';
 import { useTheme } from '../context/ThemeContext';
 import { formatDisplayTime, localIsoDate } from '../utils/time';
+import { classifySeat } from './results/resultUtils';
 import { StationArrow } from './StationArrow';
 
 interface ItineraryCardProps {
@@ -116,16 +117,19 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
 
   const fmt = (raw: string) => formatDisplayTime(raw, use12Hour);
 
-  const cheapestFare = (fares: Record<string, number>): number | null => {
-    const vals = Object.values(fares || {}).filter(v => v > 0);
+  // On a confirmed card, the price of a class with a confirmed seat, not of a waitlisted one.
+  const cheapestFare = (leg: typeof leg1): number | null => {
+    const vals = Object.entries(leg.fares || {})
+      .filter(([cls, v]) => v > 0 && (confidence !== 'CONFIRMED' || classifySeat(leg.seats?.[cls]) === 'available'))
+      .map(([, v]) => v);
     return vals.length ? Math.min(...vals) : null;
   };
 
-  const leg1Fare = cheapestFare(leg1.fares);
-  const leg2Fare = leg2 ? cheapestFare(leg2.fares) : null;
+  const leg1Fare = cheapestFare(leg1);
+  const leg2Fare = leg2 ? cheapestFare(leg2) : null;
 
-  const isDeparted = (dep_time_only?: string): boolean => {
-    if (!dep_time_only || doj !== isoToday()) return false;
+  const isDeparted = (dep_time_only?: string, date: string = doj): boolean => {
+    if (!dep_time_only || date !== isoToday()) return false;
     const now = new Date();
     const [h, m] = dep_time_only.split(':').map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return false;
@@ -149,14 +153,14 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
 
   const irctcBookingUrl = itinerary.irctc_link || `https://www.irctc.co.in/nget/train-search`;
 
-  const itineraryLink = (trainNo: string, from: string, to: string, cls: string): string => {
-    const parts = doj.split('-');
-    const dmy = parts.length === 3 && parts[0].length === 4 ? `${parts[2]}${parts[1]}${parts[0]}` : doj.replace(/-/g, '');
+  const itineraryLink = (trainNo: string, from: string, to: string, cls: string, date: string = doj): string => {
+    const parts = date.split('-');
+    const dmy = parts.length === 3 && parts[0].length === 4 ? `${parts[2]}${parts[1]}${parts[0]}` : date.replace(/-/g, '');
     return `https://www.irctc.co.in/nget/booking?trainNo=${trainNo}&date=${dmy}&from=${from}&to=${to}&class=${cls}&quota=GN`;
   };
 
   const renderLeg = (leg: typeof leg1, fare: number | null, labelFrom: string, labelTo: string) => {
-    const departed = isDeparted(leg.dep_time_only);
+    const departed = isDeparted(leg.dep_time_only, leg.dep_date);
     return (
       <div className={`p-3.5 rounded-lg border ${statusTheme.headerBg} border-zinc-200/80 dark:border-zinc-800/80`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 pb-2 border-b border-zinc-200/50 dark:border-zinc-800/50">
@@ -272,7 +276,7 @@ Status: ${itinerary.booking_confidence}${itinerary.confirmation_probability ? ` 
               const isAvail = status.includes('AVAILABLE') && !/\bWL\b|REGRET|NOT AVAILABLE/.test(status);
               const isRacSeat = status.includes('RAC');
               const fare = leg.fares?.[cls];
-              const classLink = itineraryLink(leg.train_no, leg.from, leg.to, cls);
+              const classLink = itineraryLink(leg.train_no, leg.from, leg.to, cls, leg.dep_date);
               return (
                 <div
                   key={cls}

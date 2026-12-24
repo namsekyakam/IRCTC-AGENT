@@ -96,7 +96,9 @@ def make_compact_tool_payload(fn_name: str, result: Any) -> str:
             "origin": result.get("origin"),
             "destination": result.get("destination"),
             "date": result.get("date"),
-            "total_options_found": len(routes),
+            "total_options_found": result.get("matching_routes_count", len(routes)),
+            "options_shown_as_cards": len(routes),
+            "note": result.get("note", ""),
             "confirmed_count": result.get("confirmed_count", 0),
             "lowest_fare": result.get("lowest_fare", 0),
             "top_recommendations": top_opts

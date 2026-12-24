@@ -6,6 +6,7 @@ import { getMultiDateAvailability, getTrainBus, searchStations } from '../../ser
 import type { SearchChecked, ViaChecked } from '../../services/api';
 import { IRCTC_QUOTAS } from '../../constants';
 import { useTheme } from '../../context/ThemeContext';
+import { useOnChange, usePageState } from '../../utils/navigation';
 import { formatDisplayTime } from '../../utils/time';
 import { ResultCard } from './ResultCard';
 import { MixedResultCard } from './MixedResultCard';
@@ -234,6 +235,14 @@ const CompareTray: React.FC<{ items: RouteItinerary[]; onRemove: (id: string) =>
   );
 };
 
+interface MoreJourneys {
+  key: string;
+  loading: boolean;
+  journeys: TrainBusJourney[];
+  checked?: TrainBusChecked;
+  error?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Main results workspace
 // ---------------------------------------------------------------------------
@@ -262,18 +271,22 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     ...handlers
   } = props;
 
-  const [view, setView] = useState<RouteView>('BEST');
-  const [sortBy, setSortBy] = useState<SortKey>('SCORE');
-  const [filters, setFilters] = useState<ResultFilters>({ ...DEFAULT_FILTERS, travelClass: searchClass });
+  const [view, setView] = usePageState<RouteView>('view', 'BEST');
+  const [sortBy, setSortBy] = usePageState<SortKey>('sort', 'SCORE');
+  const [filters, setFilters] = usePageState<ResultFilters>('filters', { ...DEFAULT_FILTERS, travelClass: searchClass });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [visible, setVisible] = useState(PAGE);
+  const [expandedId, setExpandedId] = usePageState<string | null>('expanded', null);
+  const [visible, setVisible] = usePageState('visible', PAGE);
   const [now, setNow] = useState(() => Date.now());
   const [stationNames, setStationNames] = useState<Record<string, string>>({});
   // Journeys with 2 to 4 changes, every train confirmed. Fetched only when the person asks
   // for 3 or more trains, because it runs many more live seat searches.
-  const [more, setMore] = useState<{ key: string; loading: boolean; journeys: TrainBusJourney[]; checked?: TrainBusChecked; error?: string } | null>(null);
+  const [savedMore, setSavedMore] = usePageState<MoreJourneys | null>('more', null);
+  const [more, setMore] = useState<MoreJourneys | null>(savedMore);
+  useEffect(() => {
+    if (more && !more.loading && !more.error) setSavedMore(more);
+  }, [more, setSavedMore]);
 
   // Older API responses don't carry station names. Look up any missing ones by code.
   useEffect(() => {
@@ -326,18 +339,18 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   );
 
   // Keep the class filter in step with the class chosen in the search.
-  useEffect(() => {
+  useOnChange(() => {
     setFilters((f) => ({ ...f, travelClass: searchClass }));
   }, [searchClass]);
 
   // New results: clear selections that refer to old options.
-  useEffect(() => {
+  useOnChange(() => {
     setCompareIds([]);
     setExpandedId(null);
     setVisible(PAGE);
   }, [rawRoutes]);
 
-  useEffect(() => {
+  useOnChange(() => {
     setVisible(PAGE);
   }, [view, sortBy, filters]);
 
@@ -408,7 +421,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
   // Leaving "3 or more trains" while on its tab: go back to the best options.
   useEffect(() => {
     if (filters.maxLegs < 3 && view === 'MORE') setView('BEST');
-  }, [filters.maxLegs, view]);
+  }, [filters.maxLegs, view, setView]);
 
   const hubs = useMemo(() => {
     const m = new Map<string, string | null | undefined>();

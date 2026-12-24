@@ -1,14 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeftRight, Check, Info, MapPin, Search, TrainFront, Waypoints } from 'lucide-react';
 import { SearchFieldsGrid } from './HeroSection';
 import { ResultsWorkspace } from './results/ResultsWorkspace';
 import type { ResultCardHandlers } from './results/ResultCard';
 import { prettyStation } from './results/resultUtils';
 import { searchViaStation } from '../services/api';
-import type { ViaChecked } from '../services/api';
 import type { RouteItinerary, StationItem } from '../types';
 import { localIsoDate, localIsoDateOffset } from '../utils/time';
 import { haptic } from '../utils/haptics';
+import { isWholeCity, loadResult, savedResult } from '../utils/navigation';
+import type { Entry, Trip } from '../utils/navigation';
 
 /**
  * Via station: the traveller picks the station where they want to change, and only journeys
@@ -24,10 +25,16 @@ interface Props extends Pick<ResultCardHandlers, 'onOpenSchedule' | 'onOpenCoach
   onOpenWatchdog: (...args: [...Required<Parameters<ResultCardHandlers['onOpenWatchdog']>>, string]) => void;
   onShare: (itinerary: RouteItinerary, trip: { from: string; to: string; date: string }) => void;
   onSearchAnyStation: (from: StationItem, to: StationItem, date: string, quota: string, travelClass: string) => void;
+  /** The step in the browser's history this screen is for: its trip, if a search was made. */
+  entry: Entry;
+  /** Opens the results of a new search as the next step. */
+  onSearch: (trip: Trip) => void;
 }
 
-/** One search: what the form holds, and what the results on screen were searched with. */
-interface Trip {
+type ViaResponse = Awaited<ReturnType<typeof searchViaStation>>;
+
+/** What the form holds. */
+interface FormValues {
   from: StationItem | null;
   via: StationItem | null;
   to: StationItem | null;
@@ -36,14 +43,13 @@ interface Trip {
   travelClass: string;
 }
 
+const NO_ROUTES: RouteItinerary[] = [];
+
 const POINTS: [React.ElementType, string, string][] = [
   [MapPin, 'Your station, not ours', 'Every option goes through the station you pick'],
   [Check, 'Confirmed seats first', 'Options with seats on both trains are on top'],
   [TrainFront, 'Live seats and fares', 'Same live data as the train search'],
 ];
-
-/** "KANPUR - All Stations" means any station of that city. */
-const isWholeCity = (s: StationItem) => /all stations/i.test(s.name);
 
 export const ViaStationView: React.FC<Props> = ({
   initialFrom = null,
@@ -54,32 +60,35 @@ export const ViaStationView: React.FC<Props> = ({
   onSearchAnyStation,
   onOpenWatchdog,
   onShare,
+  entry,
+  onSearch,
   ...handlers
 }) => {
-  const [form, setForm] = useState<Trip>({
-    from: initialFrom,
-    via: null,
-    to: initialTo,
-    date: initialDate && initialDate >= localIsoDate() ? initialDate : localIsoDateOffset(1),
-    quota: initialQuota,
-    travelClass: initialClass,
+  const searched = entry.trip;
+  const [form, setForm] = useState<FormValues>(() => {
+    const filled = searched || entry.draft;
+    if (filled) return { ...filled, via: filled.via || null };
+    return {
+      from: initialFrom,
+      via: null,
+      to: initialTo,
+      date: initialDate && initialDate >= localIsoDate() ? initialDate : localIsoDateOffset(1),
+      quota: initialQuota,
+      travelClass: initialClass,
+    };
   });
-  const [searched, setSearched] = useState<Trip | null>(null);
-  const [routes, setRoutes] = useState<RouteItinerary[]>([]);
-  const [checked, setChecked] = useState<ViaChecked | null>(null);
-  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<ViaResponse | null>(() => (searched ? savedResult<ViaResponse>(entry.key) : null));
+  const [loading, setLoading] = useState(!!searched && !result);
   const [formError, setFormError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const latest = useRef(0);
 
-  const set = (change: Partial<Trip>) => {
+  const set = (change: Partial<FormValues>) => {
     setFormError(null);
     setForm((f) => ({ ...f, ...change }));
   };
 
-  const run = async (trip: Trip) => {
+  const run = (trip: FormValues) => {
     const { from, via, to, date, quota, travelClass } = trip;
     const problem =
       !from || !to
@@ -97,32 +106,32 @@ export const ViaStationView: React.FC<Props> = ({
       return;
     }
     haptic('tap');
-    const id = ++latest.current;
-    setForm(trip);
-    setSearched(trip);
-    setFormError(null);
-    setSearchError(null);
-    setEditOpen(false);
-    setLoading(true);
-    setRoutes([]);
-    setChecked(null);
-    setFetchedAt(null);
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    try {
-      const res = await searchViaStation(from.code, via.code, to.code, date, quota, travelClass !== 'ALL' ? travelClass : undefined, isWholeCity(via));
-      if (id !== latest.current) return;
-      setRoutes(res.routes || []);
-      setChecked(res.checked || null);
-      setFetchedAt(res.fetched_at || null);
-      haptic(res.routes?.length ? 'success' : 'warning');
-    } catch (e) {
-      if (id !== latest.current) return;
-      setSearchError(e instanceof Error && e.message ? e.message : 'Could not search right now. Please try again.');
-      haptic('error');
-    } finally {
-      if (id === latest.current) setLoading(false);
-    }
+    onSearch({ from, via, to, date, quota, travelClass });
   };
+
+  // This screen is one search: load its results, unless they are still here from before.
+  useEffect(() => {
+    if (!searched?.via || result) return;
+    const { from, via, to, date, quota, travelClass } = searched;
+    let gone = false;
+    loadResult(entry.key, () => searchViaStation(from.code, via.code, to.code, date, quota, travelClass !== 'ALL' ? travelClass : undefined, isWholeCity(via)))
+      .then((res) => {
+        if (gone) return;
+        setResult(res);
+        haptic(res.routes?.length ? 'success' : 'warning');
+      })
+      .catch((e) => {
+        if (gone) return;
+        setSearchError(e instanceof Error && e.message ? e.message : 'Could not search right now. Please try again.');
+        haptic('error');
+      })
+      .finally(() => !gone && setLoading(false));
+    return () => {
+      gone = true;
+    };
+    // A new search is a new screen, so this runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const searchForm = (label: string) => (
     <form
@@ -178,7 +187,7 @@ export const ViaStationView: React.FC<Props> = ({
     </form>
   );
 
-  if (searched?.from && searched.via && searched.to) {
+  if (searched?.via) {
     const { from, via, to, date, quota, travelClass } = searched;
     return (
       <ResultsWorkspace
@@ -186,24 +195,24 @@ export const ViaStationView: React.FC<Props> = ({
         toStation={to}
         viaStation={via}
         viaWholeCity={isWholeCity(via)}
-        viaChecked={checked}
+        viaChecked={result?.checked || null}
         journeyDate={date}
         searchClass={travelClass}
         quota={quota}
-        routes={routes}
+        routes={result?.routes || NO_ROUTES}
         isSearching={loading}
         searchStatusText={`Checking live seats on trains to ${prettyStation(via.name)} and onwards…`}
-        fetchedAt={fetchedAt}
+        fetchedAt={result?.fetched_at || null}
         searchError={searchError}
         editOpen={editOpen}
         onEditSearch={() => {
-          setForm(searched);
+          setForm({ ...searched, via });
           setFormError(null);
           setEditOpen((o) => !o);
         }}
         editPanel={searchForm('Modify search')}
-        onSelectDate={(d) => run({ ...searched, date: d })}
-        onRefresh={() => run(searched)}
+        onSelectDate={(d) => run({ ...searched, via, date: d })}
+        onRefresh={() => run({ ...searched, via })}
         onSearchAnyStation={() => onSearchAnyStation(from, to, date, quota, travelClass)}
         {...handlers}
         onOpenWatchdog={(no, name, a, b, cls, legDate) => onOpenWatchdog(no, name, a, b, cls, legDate || date, quota)}

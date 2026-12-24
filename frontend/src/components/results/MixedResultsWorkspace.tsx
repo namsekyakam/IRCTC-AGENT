@@ -4,6 +4,7 @@ import { CoverageNote, IncompleteNotice } from './SearchNotes';
 import type { StationItem, TrainBusJourney, TrainBusMode, TrainBusResponse } from '../../types';
 import { haptic } from '../../utils/haptics';
 import { localIsoDate } from '../../utils/time';
+import { useOnChange, usePageState } from '../../utils/navigation';
 import { StationInput } from '../StationInput';
 import { CalendarPopover } from '../ui/CalendarPopover';
 import { MixedResultCard } from './MixedResultCard';
@@ -57,14 +58,14 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
   ...handlers
 }) => {
   const emergency = mode === 'emergency';
-  const [view, setView] = useState<View>('BEST');
-  const [sortBy, setSortBy] = useState<SortKey>(emergency ? 'ARRIVAL' : 'SCORE');
-  const [starts, setStarts] = useState<Starts>('ALL');
-  const [departure, setDeparture] = useState<Departure>('ALL');
-  const [maxLegs, setMaxLegs] = useState(5);
-  const [trainsOnly, setTrainsOnly] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [visible, setVisible] = useState(PAGE);
+  const [view, setView] = usePageState<View>('view', 'BEST');
+  const [sortBy, setSortBy] = usePageState<SortKey>('sort', emergency ? 'ARRIVAL' : 'SCORE');
+  const [starts, setStarts] = usePageState<Starts>('starts', 'ALL');
+  const [departure, setDeparture] = usePageState<Departure>('departure', 'ALL');
+  const [maxLegs, setMaxLegs] = usePageState('maxLegs', 5);
+  const [trainsOnly, setTrainsOnly] = usePageState('trainsOnly', false);
+  const [expandedId, setExpandedId] = usePageState<string | null>('expanded', null);
+  const [visible, setVisible] = usePageState('visible', PAGE);
   const [now, setNow] = useState(() => Date.now());
 
   // Modify search
@@ -79,11 +80,11 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
     setDate(journeyDate);
   }, [fromStation, toStation, journeyDate]);
 
-  useEffect(() => {
+  useOnChange(() => {
     setExpandedId(null);
     setVisible(PAGE);
   }, [result]);
-  useEffect(() => setVisible(PAGE), [view, sortBy, starts, departure, maxLegs, trainsOnly]);
+  useOnChange(() => setVisible(PAGE), [view, sortBy, starts, departure, maxLegs, trainsOnly]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);

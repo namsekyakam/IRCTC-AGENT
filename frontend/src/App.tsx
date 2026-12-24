@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import {
   Search,
   Info,
@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { HeroSection, SearchFieldsGrid } from './components/HeroSection';
 import { PnrStatusModal } from './components/PnrStatusModal';
-import { TrackTrainModal } from './components/TrackTrainModal';
 import { BootLoader } from './components/BootLoader';
 import { TrainScheduleModal } from './components/TrainScheduleModal';
 import { CoachSeatVisualizerModal } from './components/CoachSeatVisualizerModal';
@@ -55,6 +54,7 @@ import {
   historyEntry,
   initialEntry,
   loadResult,
+  loadStation,
   newKey,
   overlayInHistory,
   pushOverlay,
@@ -66,8 +66,11 @@ import {
   withStationNames,
   writeEntry,
 } from './utils/navigation';
-import type { Entry, Page, Trip } from './utils/navigation';
+import type { Entry, MapPick, Page, Trip } from './utils/navigation';
 import { useOnline, useInstallPrompt, useHapticsSetting, useScrolledPast } from './utils/appExtras';
+
+// The map and its library are only downloaded when the map is opened.
+const LiveMapView = lazy(() => import('./railmap/LiveMapView'));
 
 interface RecentSearchItem {
   from: StationItem;
@@ -110,7 +113,9 @@ function loadRecentSearches(): RecentSearchItem[] {
 /** After a reload, seats checked longer ago than this are checked again. */
 const RELOAD_KEEPS_MINUTES = 10;
 
-const TOOL_MODES = { agent: 'AGENT', seathop: 'VACANCY', trainbus: 'TRAINBUS', emergency: 'EMERGENCY', via: 'VIA', search: 'OPTIMIZER' } as const;
+const NO_PICK: MapPick = {};
+
+const TOOL_MODES = { agent: 'AGENT', seathop: 'VACANCY', trainbus: 'TRAINBUS', emergency: 'EMERGENCY', via: 'VIA', map: 'MAP', search: 'OPTIMIZER' } as const;
 
 const MainApp: React.FC = () => {
   const { showToast } = useToast();
@@ -169,8 +174,6 @@ const MainApp: React.FC = () => {
   const [isEditOpen, setIsEditOpen] = useState(false);
 
   const [isPnrModalOpen, setIsPnrModalOpen] = useState(false);
-  const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
-
 
   // Modal states
   const [activeScheduleTrain, setActiveScheduleTrain] = useState<{
@@ -388,7 +391,6 @@ const MainApp: React.FC = () => {
 
   const closePopups = useCallback(() => {
     setIsPnrModalOpen(false);
-    setIsTrackModalOpen(false);
     setActiveScheduleTrain(null);
     setActiveCoachTrain(null);
     setActiveFareBreakdown(null);
@@ -400,11 +402,12 @@ const MainApp: React.FC = () => {
 
   /** Opens a screen as the next step in the browser's history. The same search again replaces its step. */
   const openEntry = useCallback(
-    (page: Page, trip: Trip | null, key = newKey()) => {
+    (page: Page, trip: Trip | null, key = newKey(), more: Pick<Entry, 'map' | 'draft'> = {}) => {
       const cur = navRef.current;
-      const entry: Entry = { key, page, trip };
-      const same = entryUrl(cur) === entryUrl(entry);
-      if (same && !trip) return;
+      const entry: Entry = { key, page, trip, ...more };
+      // A spot on the map isn't in the address, so opening or closing one counts as a new step by itself.
+      const same = entryUrl(cur) === entryUrl(entry) && !cur.map?.spot === !entry.map?.spot;
+      if (same && !trip && !entry.map?.spot) return;
       saveScroll(cur.key);
       if (trip && cur.page === page) {
         if (cur.trip) carryPageState(cur.key, key, ['view', 'sort', 'filters', 'more', 'starts', 'departure', 'maxLegs', 'trainsOnly']);
@@ -419,6 +422,8 @@ const MainApp: React.FC = () => {
     [closePopups, showEntry]
   );
   const openPage = (page: Page) => openEntry(page, null);
+  /** Shows a train, station or spot on the live map. Each is a step, so back returns to the one before. */
+  const openMap = useCallback((map: MapPick = {}) => openEntry('map', null, undefined, { map }), [openEntry]);
 
   // First load: open the screen in the address, exactly as it was if this is a reload.
   useEffect(() => {
@@ -493,7 +498,6 @@ const MainApp: React.FC = () => {
   // Popups are a step too, so going back closes the popup and keeps the screen behind it.
   const popupOpen =
     isPnrModalOpen ||
-    isTrackModalOpen ||
     isSeatAlertsOpen ||
     isHowItWorksOpen ||
     !!(activeScheduleTrain || activeCoachTrain || activeFareBreakdown || activeWatchdog || activeExportShare);
@@ -574,6 +578,7 @@ const MainApp: React.FC = () => {
     else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
     else if (activeMode === 'TRAINBUS') title = `Train + Bus · ${base}`;
     else if (activeMode === 'EMERGENCY') title = `Reach anyhow · ${base}`;
+    else if (activeMode === 'MAP') title = `${nav.map?.train ? `Train ${nav.map.train}` : nav.map?.station ? `${nav.map.station} station` : 'Live train map'} · ${base}`;
     else if (activeMode === 'VIA') title = `Via station · ${base}`;
     else if (hasSearched && fromStation && toStation) {
       const d = new Date(`${journeyDate}T00:00:00`);
@@ -581,7 +586,7 @@ const MainApp: React.FC = () => {
       title = `${fromStation.code} → ${toStation.code}${day} · ${base}`;
     }
     document.title = title;
-  }, [activeMode, hasSearched, fromStation, toStation, journeyDate]);
+  }, [activeMode, hasSearched, fromStation, toStation, journeyDate, nav.map]);
 
   // Phone status bar colour follows light or dark mode.
   useEffect(() => {
@@ -762,7 +767,7 @@ const MainApp: React.FC = () => {
     onPnr: () => setIsPnrModalOpen(true),
     onAiAgent: () => openPage('agent'),
     tools: [
-      { label: 'Track a train (live status)', onClick: () => setIsTrackModalOpen(true) },
+      { label: 'Live train map (track a train)', onClick: () => openMap() },
       { label: 'Seat-hop finder', onClick: () => openPage('seathop') },
       { label: 'Train + Bus', onClick: () => openPage('trainbus') },
       { label: 'Reach anyhow (urgent travel)', onClick: () => openPage('emergency') },
@@ -812,7 +817,7 @@ const MainApp: React.FC = () => {
       {isBooting && <BootLoader onComplete={handleBootComplete} />}
 
       <div
-        className={`rw ${isBooting ? '' : 'm-ready'} ${activeMode === 'AGENT' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
+        className={`rw ${isBooting ? '' : 'm-ready'} ${activeMode === 'AGENT' || activeMode === 'MAP' ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col`}
       >
         <a href="#main" className="rw-skip-link">Skip to main content</a>
         {showWorkspace ? (
@@ -820,7 +825,7 @@ const MainApp: React.FC = () => {
         ) : showHome ? null : (
           <WorkspaceNav
             {...navProps}
-            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : 'seathop'}
+            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : activeMode === 'MAP' ? 'map' : 'seathop'}
             onSearch={() => {
               // Back to the last train search made here, or the homepage form.
               const last = lastSearch.current;
@@ -861,6 +866,24 @@ const MainApp: React.FC = () => {
                 }
               }}
             />
+          </main>
+        ) : activeMode === 'MAP' ? (
+          <main key="map" id="main" tabIndex={-1} className="m-page flex-1 w-full flex flex-col min-h-0 overflow-hidden">
+            <Suspense fallback={<p role="status" className="py-24 text-center text-[15px] text-[var(--rw-muted)]">Opening the map…</p>}>
+              <LiveMapView
+                pick={nav.map || NO_PICK}
+                onPick={openMap}
+                onLiveStatus={(no, name) => setActiveScheduleTrain({ no, name, boarding: '', alighting: '', view: 'LIVE' })}
+                onSearchFrom={async (code, name) => {
+                  setFromStation(await loadStation(code, name));
+                  openPage('search');
+                }}
+                onFindSeats={async (trainNo, from, to, date) => {
+                  const [a, b] = await Promise.all([loadStation(from), loadStation(to)]);
+                  openEntry('seathop', null, undefined, { draft: { trainNo, from: a, to: b, date, quota: 'GN', travelClass: 'ALL' } });
+                }}
+              />
+            </Suspense>
           </main>
         ) : activeMode === 'VACANCY' ? (
           <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
@@ -929,7 +952,7 @@ const MainApp: React.FC = () => {
                 <WorkspaceNav
                   {...navProps}
                   variant="hero"
-                  // The search card tabs already cover Trains, Train + Bus, Reach anyhow, Via station, Seat-hop, PNR, Live status and the AI agent,
+                  // The search card tabs already cover Trains, Train + Bus, Reach anyhow, Via station, Seat-hop, PNR, Live map and the AI agent,
                   // so the homepage bar only links what the tabs don't.
                   tools={[
                     { label: seatAlerts.length ? `Seat alerts (${seatAlerts.length})` : 'Seat alerts', onClick: () => setIsSeatAlertsOpen(true) },
@@ -945,7 +968,7 @@ const MainApp: React.FC = () => {
                 { label: 'Via station', icon: Waypoints, onClick: () => openPage('via') },
                 { label: 'Seat-hop', icon: Shuffle, onClick: () => openPage('seathop') },
                 { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
-                { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
+                { label: 'Live map', icon: MapPinned, onClick: () => openMap() },
                 { label: 'AI agent', icon: Bot, onClick: () => openPage('agent') },
               ]}
             />
@@ -998,7 +1021,7 @@ const MainApp: React.FC = () => {
           </div>
         )}
 
-        {scrolledFar && activeMode !== 'AGENT' && (
+        {scrolledFar && activeMode !== 'AGENT' && activeMode !== 'MAP' && (
           <button
             type="button"
             onClick={() => {
@@ -1015,16 +1038,6 @@ const MainApp: React.FC = () => {
 
         {isPnrModalOpen && <PnrStatusModal onClose={() => setIsPnrModalOpen(false)} />}
 
-        {isTrackModalOpen && (
-          <TrackTrainModal
-            onClose={() => setIsTrackModalOpen(false)}
-            onTrack={(no, name) => {
-              setIsTrackModalOpen(false);
-              setActiveScheduleTrain({ no, name, boarding: '', alighting: '', view: 'LIVE' });
-            }}
-          />
-        )}
-
         {/* Modal: Train Schedule & Platform Stops */}
         {activeScheduleTrain && (
           <TrainScheduleModal
@@ -1033,6 +1046,7 @@ const MainApp: React.FC = () => {
             boardingCode={activeScheduleTrain.boarding}
             alightingCode={activeScheduleTrain.alighting}
             initialView={activeScheduleTrain.view}
+            onOpenMap={nav.map?.train === activeScheduleTrain.no ? undefined : () => openMap({ train: activeScheduleTrain.no })}
             onClose={() => setActiveScheduleTrain(null)}
           />
         )}
@@ -1134,8 +1148,8 @@ const MainApp: React.FC = () => {
           </Modal>
         )}
 
-        {/* Footer on every page except the full-screen AI agent */}
-        {activeMode !== 'AGENT' && (
+        {/* Footer on every page except the full-screen AI agent and map */}
+        {activeMode !== 'AGENT' && activeMode !== 'MAP' && (
           <footer className="border-t border-[var(--rw-border)] mt-10 no-print">
             <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between text-[13px] text-[var(--rw-muted)]">
               <div className="flex items-center gap-2.5">

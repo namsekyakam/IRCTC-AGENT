@@ -625,3 +625,16 @@ body:has([aria-label="Comparison"]) .m-totop { bottom: 6.5rem; }
   outline-offset: 2px;
 }
 .rw main:focus { outline: none; }
+
+/* Live map: the map credits in Safarnama's colours, on one line on phones */
+.lm .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--rw-card);
+  color: var(--rw-muted);
+  font-size: 11.5px;
+  transition: bottom 0.2s;
+}
+.lm .maplibregl-ctrl-attrib a { color: inherit; }
+.dark .lm .maplibregl-ctrl-attrib-button { filter: invert(1); }
+@media (max-width: 767px) {
+  .lm .maplibregl-ctrl-attrib.maplibregl-compact { font-size: 10px; margin: 6px; }
+}

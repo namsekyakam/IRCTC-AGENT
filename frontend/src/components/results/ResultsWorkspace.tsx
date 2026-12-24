@@ -569,12 +569,12 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           className="w-full text-left hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-6 gap-y-3 rounded-xl hover:bg-[var(--rw-bg)] -mx-2 px-2 py-1 transition-colors"
         >
           {viaStation ? (
-            <div className="flex items-center gap-4 min-w-0 flex-[3_1_440px]">
+            <div className="flex items-start gap-3 min-w-0 flex-[6_1_520px]">
               {[['From', fromStation], ['Via', viaStation], ['To', toStation]].map(([label, s], i) => {
                 const stn = s as StationItem | null;
                 return (
                   <React.Fragment key={label as string}>
-                    {i > 0 && <ArrowRight className="w-5 h-5 shrink-0 text-[var(--rw-primary)]" aria-hidden="true" />}
+                    {i > 0 && <ArrowRight className="w-5 h-5 shrink-0 mt-6 text-[var(--rw-primary)]" aria-hidden="true" />}
                     <div className="min-w-0 flex-1">
                       <span className="block text-[13px] text-[var(--rw-muted)] mb-0.5">
                         {label as string} · {stn?.code}
@@ -601,13 +601,15 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             {shortDate(journeyDate) || formatLongDate(journeyDate)}
           </> })}
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
-          {summaryField({ label: "Class", className: "flex-[1_1_130px]", children: <>
+          {summaryField({ label: viaStation ? `Class · ${quotaName}` : "Class", className: "flex-[1_1_130px]", children: <>
             {classLabel(searchClass)}
           </> })}
+          {!viaStation && <>
           <div className="hidden lg:block w-px self-stretch bg-[var(--rw-border)]" />
           {summaryField({ label: "Quota", className: "flex-[1_1_110px]", children: <>
             {quotaName}
           </> })}
+          </>}
           <span className="shrink-0 h-11 px-6 rounded-full text-white text-[14px] font-bold uppercase tracking-wide ml-auto inline-flex items-center gap-1.5 shadow-md" style={{ background: 'linear-gradient(90deg, var(--rw-primary), color-mix(in srgb, var(--rw-primary) 70%, #22d3ee))' }}>
             Modify search
             <ChevronDown className="w-5 h-5" aria-hidden="true" />

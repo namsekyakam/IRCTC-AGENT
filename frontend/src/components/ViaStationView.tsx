@@ -185,6 +185,7 @@ export const ViaStationView: React.FC<Props> = ({
         fromStation={from}
         toStation={to}
         viaStation={via}
+        viaWholeCity={isWholeCity(via)}
         viaChecked={checked}
         journeyDate={date}
         searchClass={travelClass}

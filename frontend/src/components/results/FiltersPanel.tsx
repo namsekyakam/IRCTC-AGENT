@@ -78,7 +78,7 @@ interface FiltersPanelProps {
   hubs: { code: string; name?: string | null }[];
   onApply: (f: ResultFilters) => void;
   onClose: () => void;
-  /** Via station search: the number of trains and the change station are already chosen. */
+  /** Via station search: the change station is already chosen, and a change needs two trains. */
   viaSearch?: boolean;
 }
 
@@ -157,9 +157,9 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
             </div>
           </Group>
 
-          {!viaSearch && <Group title="Most trains in one journey">
+          <Group title="Most trains in one journey">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Most trains in one journey">
-              {LEG_OPTIONS.map((o) => (
+              {LEG_OPTIONS.filter((o) => !viaSearch || o.n > 1).map((o) => (
                 <button
                   key={o.n}
                   type="button"
@@ -177,8 +177,9 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
             </div>
             <p className="text-[12px] text-[var(--rw-muted)] mt-1.5">
               3 or more trains: we also look for journeys with more changes, and only show them when every train has a confirmed seat.
+              {viaSearch && ' One change is always at your station; the others can be anywhere on the way.'}
             </p>
-          </Group>}
+          </Group>
 
           <Group title="Class">
             <label className="sr-only" htmlFor="rw-f-class">

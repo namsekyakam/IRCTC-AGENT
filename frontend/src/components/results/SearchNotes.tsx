@@ -35,13 +35,13 @@ type Kind = 'trains' | 'via' | 'chain' | 'viaChain' | 'bus';
 
 const LIMITS: Record<Kind, string> = {
   trains:
-    'Every direct train the railway data source returned is listed. Journeys with one change are checked at up to 14 junctions, with 1 to 12 hours between trains, so a change at a smaller station can be missing. To change at a station you know, use Via station.',
+    'Every direct train the railway data source returned is listed. Journeys with one change are checked at up to 16 junctions, with 1 to 12 hours between trains, so a change at a smaller station can be missing. To change at a station you know, use Via station.',
   via: 'All trains that connect at your station within 1 to 18 hours are considered.',
   chain:
-    'Changes are checked at up to 10 big junctions with waits of up to 12 hours, and for each first train and number of trains we list the way that arrives earliest. Slower ways, or changes at smaller stations, can exist too.',
+    'Changes are checked at up to 12 big junctions with waits of up to 12 hours, and for each first train and number of trains we list the quickest way on, the cheapest, and those in between. Two trains need at least 1 hour between them, because trains run late. Changes at smaller stations can exist too.',
   viaChain:
-    'Every journey changes at your station, with 1 to 18 hours there. The other changes are checked at up to 6 big junctions before it and 6 after it, with waits of up to 12 hours, and for each first train and number of trains we list the way that arrives earliest. Slower ways, or changes at smaller stations, can exist too.',
-  bus: 'Changes are checked at up to 9 towns on the way with waits of up to 12 hours. Journeys that leave earlier, arrive later and have no other advantage are not listed. A change at a smaller town can be missing.',
+    'Every journey changes at your station, with 1 to 18 hours there. The other changes are checked at up to 8 big junctions before it and 8 after it, with waits of up to 12 hours, and for each first train and number of trains we list the quickest way on, the cheapest, and those in between. Two trains need at least 1 hour between them, because trains run late. Changes at smaller stations can exist too.',
+  bus: 'Changes are checked at up to 9 towns on the way with waits of up to 12 hours. Journeys that leave earlier, arrive later, cost more and have no other advantage are not listed. A change at a smaller town can be missing.',
 };
 
 /** Plain words on what a list does and does not cover. */

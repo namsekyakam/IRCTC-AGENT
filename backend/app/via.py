@@ -11,13 +11,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from app.dedup import CleanItinerary, NormalizedLeg
-    from app.engine import generate_irctc_link, normalize_date_ddmmyyyy, parse_duration_to_minutes
+    from app.engine import OTHER_STATION_SAVING, generate_irctc_link, normalize_date_ddmmyyyy, parse_duration_to_minutes
     from app.scorer import ItineraryScorer
     from app.stations import STATIONS_BY_CODE, get_cluster_station_codes, haversine_distance
     from app.timeutil import now_ist
 except ImportError:
     from backend.app.dedup import CleanItinerary, NormalizedLeg
-    from backend.app.engine import generate_irctc_link, normalize_date_ddmmyyyy, parse_duration_to_minutes
+    from backend.app.engine import OTHER_STATION_SAVING, generate_irctc_link, normalize_date_ddmmyyyy, parse_duration_to_minutes
     from backend.app.scorer import ItineraryScorer
     from backend.app.stations import STATIONS_BY_CODE, get_cluster_station_codes, haversine_distance
     from backend.app.timeutil import now_ist
@@ -199,13 +199,14 @@ class ViaStationPlanner:
     @staticmethod
     def _one_per_train_pair(ranked: List[CleanItinerary], origin: str, dest: str) -> List[CleanItinerary]:
         """One card for the same two trains, even if they can be boarded at several stations of a city:
-        the best seats win, then the stations the traveller actually typed."""
+        the best seats win, then the lowest fare, then the stations the traveller actually typed."""
         def key(it):
             return tuple((leg.train_number, day) for leg, day in ((it.legs[0], it.legs[0].arr_datetime.date()), (it.legs[1], it.legs[1].dep_datetime.date())))
 
         def quality(it):
+            away = (it.origin != origin) + (it.destination != dest)
             return (CONFIDENCE_ORDER.get(it.booking_confidence, 9), it.inter_station_transfer,
-                    (it.origin != origin) + (it.destination != dest), -it.score)
+                    (it.best_fare or 10**5) + (OTHER_STATION_SAVING if away else 0), away, -it.score)
 
         best: Dict[Any, CleanItinerary] = {}
         for it in ranked:

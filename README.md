@@ -24,7 +24,7 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 
 ### 🧠 Intelligent Route Finder & Seat Discovery
 - **8,566 Indexed Stations**: Complete national station database with GPS coordinates, junction metadata, and canonical satellite cluster unifications (e.g. `NDLS`/`NZM`/`DLI` for Delhi, `SBC`/`SMVB`/`YPR` for Bengaluru).
-- **Corridor Detour Algorithm**: Computes Haversine great-circle detours to pick up to 14 change junctions between any two stations in India.
+- **Corridor Detour Algorithm**: Computes Haversine great-circle detours to pick up to 16 change junctions between any two stations in India.
 - **Layover Safety Buffer**: Suggests changes of 1 to 12 hours at the same station, and at least 2 hours when the next train leaves from another station nearby.
 - **Nothing hidden silently**: every direct train and every confirmed journey found is sent to the page (up to 1,000 confirmed). The page says when more waitlisted journeys were found, when the data source did not answer some lookups, and which change stations were checked.
 - **Same-Train Split Ticketing**: Identifies confirmed seat vacancies across different station segments on the *same train* without switching coaches.
@@ -33,11 +33,12 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 
 ### 🔁 More changes when trains are full
 - **Max trains filter** (quick filters and the All filters panel): 1 = direct only, 2 = the normal search, 3 to 5 also searches longer chains of trains through towns along the way.
-- Longer chains are shown only when **every train has a confirmed seat** right now, with 1 to 12 hours at each change. It tries every station of the start and end city, up to 10 junctions on the way, and as many days as the trip takes. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
+- Longer chains are shown only when **every train has a confirmed seat** right now, with 1 to 12 hours at each change. It tries every station of the start and end city, up to 12 junctions on the way, and as many days as the trip takes. For every first train it keeps the quickest way on, the cheapest, and those in between. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
 - **Waitlist chance**: waitlisted classes show ConfirmTkt's own estimate (for example "78% chance"), passed through as-is. We never compute or invent one.
 
 ### 🚌 Train + Bus journeys
 - **Mixed routes in any order, up to 5 legs**: train then bus, bus then train, or longer chains like bus → train → bus. A label-setting search over towns along the way keeps only journeys that are not beaten on both departure and arrival.
+- **Lowest fare highlight**: every results page pins the cheapest journey with confirmed seats at the top and marks its card with a moving border. Bus fares aren't in the data, so journeys with a bus say "lowest train fare".
 - **Reach anyhow (urgent travel)**: uses only trains with a confirmed seat right now, sorts by earliest arrival, and gives every bus leg up to 3 backup buses that still make the connection.
 - **Via station**: the traveller picks the station where they want to change, and only journeys through it are shown, confirmed seats first (`/api/search/via`). Changes of 1 to 18 hours are allowed there; a train that carries on through the station is offered as two tickets on the same train. "Max trains" 3 to 5 adds journeys with more changes, one of them always at that station, every train confirmed (`/api/train-bus?mode=trains&via=`).
 - **Results page** laid out like the train results page: date strip, quick filters, tabs, sort, and expandable details per leg.

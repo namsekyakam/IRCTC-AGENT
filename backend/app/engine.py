@@ -104,6 +104,7 @@ def generate_irctc_link(
 MAX_CITY_STATIONS = 6      # stations of the starting city to look from
 MIN_CHANGE = 60            # trains run late; an hour at the same station is the least we suggest
 MAX_CHANGE = 12 * 60
+OTHER_STATION_SAVING = 50  # rupees another station of the city must save to be suggested
 MAX_SAME_TRAIN_HALT = 60   # the same number leaving within this time is the same train going on
 MAX_SPLIT_STOPS = 14       # stops tried when splitting one train into two tickets
 MAX_CONNECTIONS = 400      # one-change journeys sent to the page; the page says when there were more
@@ -117,6 +118,14 @@ def seat_level(train: Dict[str, Any]) -> int:
         if any(c.get(flag) for c in seats):
             return level
     return 3
+
+
+def cheapest_seat(train: Dict[str, Any]) -> int:
+    """The lowest fare of a class with a confirmed seat, or of any class when none is confirmed.
+    0 when the source gives no fare."""
+    fares = train.get("fares_by_class") or {}
+    sure = [fares[c] for c, i in (train.get("availability") or {}).items() if i.get("is_available") and fares.get(c, 0) > 0]
+    return min(sure or [f for f in fares.values() if f > 0], default=0)
 
 
 def _timed(train: Dict[str, Any]) -> Optional[Tuple[Dict[str, Any], datetime.datetime, datetime.datetime]]:
@@ -163,7 +172,7 @@ class PublicSearchEngine:
     ) -> List[CleanItinerary]:
         """Direct trains between any stations of the two cities. Nothing is left out: a train
         that stops at several stations of a city gets one card for the station typed, and a
-        second one when another station has better seats."""
+        second one when another station has better seats or a clearly lower fare."""
         doj = normalize_date_ddmmyyyy(doj)
         origins = get_cluster_station_codes(origin_code)
         dests = get_cluster_station_codes(dest_code)
@@ -201,7 +210,11 @@ class PublicSearchEngine:
                 main = min(run, key=lambda x: (station_rank(x[0]), x[1]))
                 best = min(run, key=lambda x: (seat_level(x[0]), station_rank(x[0]), x[1]))
                 out.append(self._direct(main, run, quota))
-                if seat_level(best[0]) < seat_level(main[0]):
+                if seat_level(best[0]) == 0 == seat_level(main[0]):
+                    cheap = min(run, key=lambda x: (seat_level(x[0]), cheapest_seat(x[0]) or 10**5, station_rank(x[0])))
+                    if cheapest_seat(cheap[0]) and cheapest_seat(cheap[0]) + OTHER_STATION_SAVING <= cheapest_seat(main[0]):
+                        out.append(self._direct(cheap, run, quota, board_at=main))
+                elif seat_level(best[0]) < seat_level(main[0]):
                     out.append(self._direct(best, run, quota, board_at=main))
         return out
 
@@ -247,7 +260,7 @@ class PublicSearchEngine:
             boarding_station=here,
             lifehack_type="POINT_BEYOND" if later else None,
             lifehack_tip=(
-                f"This train has better seats when the ticket starts at {t['from_station']}. Book from there and set your boarding station to {here} on IRCTC."
+                f"This train has better or cheaper seats when the ticket starts at {t['from_station']}. Book from there and set your boarding station to {here} on IRCTC."
                 if later else None
             ),
             irctc_link=generate_irctc_link(t["train_number"], t["doj"], t["from_station"], t["to_station"], best_cls, quota, boarding_stn=here),
@@ -319,9 +332,12 @@ class PublicSearchEngine:
                     elif t1["train_number"] == t2["train_number"] or not can_change(here, there, wait):
                         continue
                     # The same two trains can meet at several stations: keep the best seats,
-                    # then no change of station, then the stations the traveller typed.
+                    # then no change of station, then the lowest fare. Another station of the
+                    # city than the one typed has to save a useful amount.
                     key = (t1["train_number"], x[1].date(), t2["train_number"], y[2].date(), split)
-                    rank = (level, here != there, typed(x, y), -wait if wait < 120 else wait)
+                    away = typed(x, y)
+                    cost = (cheapest_seat(t1) or 10**5) + (cheapest_seat(t2) or 10**5) + (OTHER_STATION_SAVING if away else 0)
+                    rank = (level, here != there, cost, away, -wait if wait < 120 else wait)
                     if key not in joined or rank < joined[key][0]:
                         joined[key] = (rank, h, x, y, wait, split)
 

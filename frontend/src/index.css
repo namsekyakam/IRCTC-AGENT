@@ -495,6 +495,47 @@ html:not(.dark) .rw-warm {
   .m-shine:hover::after { animation: m-shine 900ms var(--m-ease-in-out); }
 }
 
+/* Lowest fare: a light keeps moving around the card's edge and across its badge. Only
+   transforms move, so it stays cheap on phones. With reduced motion it is a still border. */
+.lf-ring {
+  position: relative;
+  padding: 3px;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--rw-primary);
+}
+.lf-ring::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 220%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(
+    transparent 0deg, #FFC629 60deg, #FFF3C4 75deg, transparent 90deg 180deg,
+    #FFC629 240deg, #FFF3C4 255deg, transparent 270deg 360deg
+  );
+  animation: lf-spin 4s linear infinite;
+}
+@keyframes lf-spin {
+  to { transform: rotate(360deg); }
+}
+.lf-shine { position: relative; overflow: hidden; }
+.lf-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  animation: m-shine 2.2s var(--m-ease-in-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-ring::before, .lf-shine::after { display: none; }
+}
+
 /* Loading: a light shimmer sweeps across the placeholder cards. */
 .m-shimmer { position: relative; overflow: hidden; }
 .m-shimmer::after {

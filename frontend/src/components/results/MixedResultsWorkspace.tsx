@@ -9,6 +9,7 @@ import { StationInput } from '../StationInput';
 import { CalendarPopover } from '../ui/CalendarPopover';
 import { MixedResultCard } from './MixedResultCard';
 import type { ResultCardHandlers } from './ResultCard';
+import { LowestFareBanner, lowestJourney, showLowestCard } from './LowestFare';
 import { formatDayMonth, formatLongDate, parseIso, prettyStation, shortDate, timeAgo, toIso, weekday, CHANCE_NOTE } from './resultUtils';
 
 /**
@@ -108,6 +109,18 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
       }),
     [journeys, starts, departure, maxLegs, trainsOnly]
   );
+
+  const lowest = useMemo(() => lowestJourney(filtered), [filtered]);
+  const [jump, setJump] = useState(0);
+  const showLowest = () => {
+    if (showLowestCard()) return;
+    setView('CONFIRMED');
+    setSortBy('FARE');
+    setJump((n) => n + 1);
+  };
+  useEffect(() => {
+    if (jump) showLowestCard();
+  }, [jump]);
 
   const counts = useMemo(
     () => ({
@@ -465,6 +478,7 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
         {!isSearching && !searchError && (
           <IncompleteNotice checked={result?.checked} onRetry={fromStation && toStation ? () => onSearch(fromStation, toStation, journeyDate) : undefined} />
         )}
+        {!isSearching && !searchError && <LowestFareBanner lowest={lowest} onShow={showLowest} />}
         <div className="space-y-4" aria-busy={isSearching}>
           {isSearching ? (
             <>
@@ -521,6 +535,7 @@ export const MixedResultsWorkspace: React.FC<Props> = ({
                   <MixedResultCard
                     journey={j}
                     mode={mode}
+                    lowest={j.id === lowest?.id}
                     expanded={expandedId === j.id}
                     onToggleDetails={() => setExpandedId((cur) => (cur === j.id ? null : j.id))}
                     {...handlers}

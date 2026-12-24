@@ -12,6 +12,7 @@ import { ResultCard } from './ResultCard';
 import { MixedResultCard } from './MixedResultCard';
 import { CoverageNote, IncompleteNotice } from './SearchNotes';
 import type { ResultCardHandlers } from './ResultCard';
+import { LowestFareBanner, lowestJourney, lowestRoute, showLowestCard } from './LowestFare';
 import { FiltersPanel, DEFAULT_FILTERS, countActiveFilters } from './FiltersPanel';
 import { QuickFilters } from './QuickFilters';
 import type { ResultFilters } from './FiltersPanel';
@@ -375,16 +376,12 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantMore, moreKey]);
 
-  // Normal results already cover direct trains and one change: show a two-train journey from
-  // this search unless the normal results have the same two trains confirmed.
+  // Every confirmed journey with 2 or more trains, so the tab holds the cheap two-train ones too.
   const moreJourneys = useMemo(() => {
     if (filters.maxLegs < 3 || !more || more.key !== moreKey) return [];
-    const known = new Set(routes.filter(hasConfirmedSeats).map((r) => r.legs.map((l) => l.train_no).join('>')));
     const q = filters.trainText.toLowerCase().trim();
     return more.journeys.filter((j) => {
       if (j.leg_count > filters.maxLegs) return false;
-      const trains = j.legs.map((l) => (l.mode === 'train' ? l.train_no : '')).join('>');
-      if (j.leg_count < 3 && known.has(trains)) return false;
       if (filters.departure !== 'ALL') {
         const h = parseInt(j.dep.slice(11, 13), 10);
         if (filters.departure === 'MORNING' && (h < 4 || h >= 12)) return false;
@@ -403,7 +400,12 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
         ? a.dep.localeCompare(b.dep)
         : a.rank - b.rank
     );
-  }, [more, moreKey, routes, filters, sortBy]);
+  }, [more, moreKey, filters, sortBy]);
+  // How many of them the normal results don't already have.
+  const extraCount = useMemo(() => {
+    const known = new Set(routes.filter(hasConfirmedSeats).map((r) => r.legs.map((l) => l.train_no).join('>')));
+    return moreJourneys.filter((j) => !known.has(j.legs.map((l) => (l.mode === 'train' ? l.train_no : '')).join('>'))).length;
+  }, [moreJourneys, routes]);
   const moreLoading = filters.maxLegs >= 3 && (!more || more.key !== moreKey || more.loading);
 
   // Filters apply straight away. Asking for 3 or more trains opens their tab, where the
@@ -461,6 +463,24 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
       return true;
     });
   }, [routes, filters]);
+
+  // The cheapest confirmed journey found, over every tab. The longer search has no class
+  // filter, so with a class chosen each list is judged on its own.
+  const lowestNormal = useMemo(() => lowestRoute(filtered), [filtered]);
+  const lowestMore = useMemo(() => lowestJourney(moreJourneys), [moreJourneys]);
+  const classChosen = filters.travelClass !== 'ALL';
+  const moreWins = !!lowestMore && (classChosen ? view === 'MORE' : !lowestNormal || lowestMore.fare < lowestNormal.fare);
+  const lowest = moreWins ? lowestMore : classChosen && view === 'MORE' ? null : lowestNormal;
+  const [jump, setJump] = useState(0);
+  const showLowest = () => {
+    if (showLowestCard()) return;
+    setView(moreWins ? 'MORE' : 'CONFIRMED');
+    setSortBy('FARE');
+    setJump((n) => n + 1);
+  };
+  useEffect(() => {
+    if (jump) showLowestCard();
+  }, [jump]);
 
   const counts = useMemo(
     () => ({
@@ -792,12 +812,15 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
           maxLegs={filters.maxLegs}
           noConfirmed={counts.CONFIRMED === 0}
           loading={moreLoading}
-          count={moreJourneys.length}
+          count={extraCount}
           checked={more?.checked}
           viaName={viaName}
           onTry={tryMoreTrains}
           onView={() => setView('MORE')}
         />
+      )}
+      {!isSearching && !searchError && (
+        <LowestFareBanner lowest={lowest} className={classChosen && !moreWins ? classLabel(filters.travelClass) : undefined} onShow={showLowest} />
       )}
       <div className="space-y-4" aria-busy={isSearching}>
         {view === 'MORE' && !isSearching ? (
@@ -806,7 +829,8 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
             error={more?.error}
             checked={more?.checked}
             viaName={viaName}
-            key={filters.maxLegs}
+            key={`${filters.maxLegs}-${jump}`}
+            lowestId={lowest && lowestMore?.fare === lowest.fare ? lowestMore.id : undefined}
             maxLegs={filters.maxLegs}
             journeys={moreJourneys}
             expandedId={expandedId}
@@ -891,6 +915,7 @@ export const ResultsWorkspace: React.FC<ResultsWorkspaceProps> = (props) => {
                 itinerary={it}
                 searchedClass={searchClass}
                 quota={quota}
+                lowest={it.id === lowestNormal?.id && lowestNormal.fare === lowest?.fare}
                 compared={compareIds.includes(it.id)}
                 compareDisabled={compareIds.length >= MAX_COMPARE}
                 onToggleCompare={() => toggleCompare(it.id)}
@@ -994,7 +1019,7 @@ const MoreChangesHint: React.FC<{
   );
 };
 
-/** The "2+ changes" tab: train-only journeys of 3 to 5 trains, every train confirmed. */
+/** The "Up to N trains" tab: train-only journeys of 2 to 5 trains, every train confirmed. */
 const MoreChangesList: React.FC<{
   loading: boolean;
   error?: string;
@@ -1003,11 +1028,13 @@ const MoreChangesList: React.FC<{
   viaName?: string;
   maxLegs: number;
   journeys: TrainBusJourney[];
+  /** The journey to highlight as the lowest fare. */
+  lowestId?: string;
   expandedId: string | null;
   onToggle: (id: string) => void;
   onRetry: () => void;
   handlers: Omit<ResultCardHandlers, 'onOpenExportShare'>;
-}> = ({ loading, error, checked, viaName, maxLegs, journeys, expandedId, onToggle, onRetry, handlers }) => {
+}> = ({ loading, error, checked, viaName, maxLegs, journeys, lowestId, expandedId, onToggle, onRetry, handlers }) => {
   const [visible, setVisible] = useState(10);
   const [size, setSize] = useState(0); // 0 = every number of trains
   if (loading) {
@@ -1041,7 +1068,7 @@ const MoreChangesList: React.FC<{
   if (journeys.length === 0) {
     return (
       <div className="rounded-[18px] border border-[var(--rw-border)] bg-[var(--rw-card)] p-8 text-center">
-        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No {viaName ? '' : 'extra '}confirmed journey {viaName ? `via ${viaName} ` : ''}with {!viaName ? `up to ${maxLegs}` : maxLegs === 3 ? '3' : `3 to ${maxLegs}`} trains</h2>
+        <h2 className="text-[17px] font-semibold text-[var(--rw-text)]">No confirmed journey {viaName ? `via ${viaName} ` : ''}with {!viaName ? `up to ${maxLegs}` : maxLegs === 3 ? '3' : `3 to ${maxLegs}`} trains</h2>
         <p className="mt-1 text-[14px] text-[var(--rw-muted)] max-w-[640px] mx-auto">{checkedText(checked, viaName)}</p>
         <button type="button" onClick={onRetry} className="mt-4 rw-btn-secondary h-10 px-5 rounded-xl text-[14px] font-semibold">
           Search again
@@ -1092,6 +1119,7 @@ const MoreChangesList: React.FC<{
           <MixedResultCard
             journey={j}
             mode="trains"
+            lowest={j.id === lowestId}
             expanded={expandedId === j.id}
             onToggleDetails={() => onToggle(j.id)}
             onOpenSchedule={handlers.onOpenSchedule}

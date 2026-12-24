@@ -25,16 +25,21 @@ export interface Trip {
   trainNo?: string;
 }
 
-/** What is open on the live train map: a train, a station or a spot. Nothing means the whole country. */
-export interface MapPick {
+/** Parts of the live map that have their own address, besides trains and stations. */
+export const MAP_PARAMS = ['show', 'date', 'from', 'to', 'sort', 'ride', 'view', 'light', 'camera', 'side', 'km', 'sight'] as const;
+export type MapParams = Partial<Record<(typeof MAP_PARAMS)[number], string>>;
+
+/** What is open on the live train map: a train, a station or another panel. Nothing means the start of the map. */
+export interface MapPick extends MapParams {
   train?: string;
   /** The day the train left its first station, YYYY-MM-DD. */
   day?: string;
   station?: string;
   /** Longitude and latitude. Kept out of the address, because it can be where the person is. */
   spot?: [number, number];
-  /** How far around the spot to look. */
-  km?: number;
+  /** What the spot is called, and what was typed in the map's search. Kept out of the address too. */
+  label?: string;
+  query?: string;
 }
 
 /** One step in the browser's history. `trip` is null on the homepage and on a tool's empty form. */
@@ -45,6 +50,8 @@ export interface Entry {
   /** What the form held when the person searched from it, so going back shows it filled in. */
   draft?: Trip;
   map?: MapPick;
+  /** The step before this one is also Safarnama, so a Back button on the page can use it. */
+  prev?: boolean;
 }
 
 interface HistoryState {
@@ -81,6 +88,7 @@ export function entryUrl({ page, trip, map }: Pick<Entry, 'page' | 'trip' | 'map
     if (map.train) p.set('train', map.train);
     if (map.train && map.day) p.set('day', map.day);
     if (map.station) p.set('station', map.station);
+    for (const k of MAP_PARAMS) if (map[k]) p.set(k, map[k]);
   }
   const q = p.toString();
   return window.location.pathname + (q ? `?${q}` : '');
@@ -124,6 +132,10 @@ export function initialEntry(): { entry: Entry; needsNames: boolean; restored: b
       // A run from more than a week ago or ahead isn't on the map: show the current one.
       if (/^\d{4}-\d{2}-\d{2}$/.test(day) && Math.abs(Date.parse(day) - Date.now()) < 7 * 86400000) map.day = day;
     } else if (at) map.station = at;
+    for (const k of MAP_PARAMS) {
+      const value = p.get(k)?.trim();
+      if (value && value.length <= 40) map[k] = value;
+    }
     return { entry: { key: newKey(), page, trip: null, map }, needsNames: false, restored: false };
   }
   const station = (name: string): StationItem | undefined => {

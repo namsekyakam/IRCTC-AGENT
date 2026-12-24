@@ -1,0 +1,1043 @@
+.radar .surface.panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  z-index: 3;
+  top: var(--gap);
+  bottom: var(--gap);
+  left: var(--gap);
+  width: var(--width);
+  max-width: calc(100vw - 100px);
+  border-radius: 25px;
+  overflow: hidden;
+  box-shadow: var(--shadow), var(--outline);
+}
+.radar .sheet,
+.radar .dialog-body {
+  overflow: hidden auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scroll-padding-top: 55px;
+}
+.radar .sheet:hover,
+.radar .dialog-body:hover {
+  scrollbar-color: var(--border) transparent;
+}
+.radar .sheet {
+  flex: 1;
+}
+.radar .sheet-page {
+  padding: 0 var(--pad) 22px;
+  animation: appear 0.18s ease-out;
+}
+.radar .titlebar,
+.radar .panel-footer,
+.radar .panel > .search-area,
+.radar .panel > .main-tabs {
+  flex: none;
+  margin-inline: var(--pad);
+}
+.radar .titlebar {
+  height: 72px;
+}
+.radar .titlebar .icon:last-child {
+  margin-right: -7px;
+}
+.radar .titlebar .spacer + .icon {
+  margin-right: -4px;
+}
+.radar .identity,
+.radar .about-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: -0.06em;
+  font-family: var(--heading);
+  font-size: 22px;
+  font-weight: 810;
+}
+.radar .identity img,
+.radar .mini-brand img,
+.radar .about-id img {
+  display: block;
+  filter: drop-shadow(0 2px 3px #1853b228);
+}
+.radar .identity b,
+.radar .about-id b {
+  color: var(--blue);
+  font-weight: 820;
+}
+.radar .panel .panel-footer {
+  height: 44px;
+  font-size: 12px;
+  border-top: 1px solid var(--stroke);
+  margin: 0;
+  padding: 0 var(--pad);
+  background: var(--surface);
+}
+.radar .panel-footer .icon {
+  margin-right: -6px;
+}
+.radar .panel .count,
+.radar .pocket .count {
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--muted);
+  min-height: 36px;
+}
+.radar .panel .count b,
+.radar .pocket .count b {
+  font-weight: 730;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.radar .count .pulse,
+.radar .count .soft-dot {
+  margin-right: 2px;
+}
+.radar .panel .search-area {
+  height: 44px;
+  gap: 8px;
+}
+.radar .search-area .search-btn,
+.radar .input-inner,
+.radar .between label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  flex: 1;
+  background: var(--subtle);
+  border-radius: 14px;
+  padding: 0 13px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 475;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+.radar .search-btn span {
+  flex: 1;
+  white-space: nowrap;
+}
+.radar .search-area .route-find {
+  background: var(--selected);
+  color: var(--blue);
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.radar .tabs,
+.radar .segmented {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.radar .main-tabs {
+  margin-top: 14px;
+  border-bottom: 1px solid var(--stroke);
+  height: 41px;
+}
+.radar .tabs button,
+.radar .segmented button {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 620;
+  gap: 6px;
+  position: relative;
+  white-space: nowrap;
+  letter-spacing: -0.015em;
+}
+.radar .tabs button.chosen {
+  color: var(--blue);
+}
+.radar .tabs button.chosen:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: calc(100% - 12px);
+  height: 2.5px;
+  background: var(--blue);
+  border-radius: 3px;
+}
+.radar .segmented {
+  padding: 3px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--subtle);
+}
+.radar .segmented.full {
+  height: 38px;
+}
+.radar .segmented button {
+  font-size: 12px;
+  border-radius: 8px;
+}
+.radar .segmented button.chosen {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 1px 3px #07225420,
+    0 0 1px #2346732a;
+}
+.radar .poster-arrows {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.radar .poster-arrows button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--stroke);
+  border-radius: 50%;
+  color: var(--ink);
+}
+.radar .poster-block .section-heading {
+  margin: 16px 0 10px;
+}
+.radar .poster-swipe {
+  animation: fade 0.35s ease;
+}
+.radar .ride-preview {
+  display: block;
+  position: relative;
+  border-radius: 17px;
+  aspect-ratio: 2.32;
+  width: 100%;
+  overflow: hidden;
+  color: white;
+  text-align: left;
+  background: var(--subtle);
+  isolation: isolate;
+  box-shadow: 0 3px 8px #1e497f0f;
+  touch-action: pan-y;
+}
+.radar .ride-preview:after {
+  content: '';
+  position: absolute;
+  background: linear-gradient(0, #071930ce 1%, #061a325e 30%, transparent 55%);
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #00355112;
+  border-radius: inherit;
+  z-index: -1;
+}
+.radar .vista {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.radar .ride-label {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  gap: 2px;
+  text-shadow: 0 1px 9px #0005;
+}
+.radar .ride-label strong {
+  font-family: var(--heading);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.032em;
+}
+.radar .ride-label > span {
+  font-size: 11.5px;
+  font-weight: 520;
+  opacity: 0.94;
+}
+.radar .play-poster {
+  position: absolute;
+  bottom: 16px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 20px;
+  border: 1px solid #ffffff4a;
+  background: #fbffff38;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 12px;
+  font-weight: 670;
+  padding: 7px 10px;
+}
+.radar .dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin-top: 4px;
+}
+.radar .dots button {
+  padding: 8px 4px;
+  border-radius: 4px;
+}
+.radar .dots button:after {
+  display: block;
+  width: 5px;
+  height: 5px;
+  content: '';
+  border-radius: 5px;
+  background: var(--border);
+  transition: width 0.2s;
+}
+.radar .dots button[aria-pressed='true']:after {
+  background: var(--blue);
+  width: 15px;
+}
+.radar .poster-block + .section-heading {
+  margin-top: 2px;
+  margin-bottom: 0;
+}
+.radar .rows {
+  display: flex;
+  flex-direction: column;
+}
+.radar .train-row,
+.radar .station-row,
+.radar .board-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  position: relative;
+  width: calc(100% + 16px);
+  text-align: left;
+  margin-inline: -8px;
+  padding: 12px 8px;
+  min-height: 76px;
+  border-radius: 13px;
+}
+.radar .train-row + .train-row:before,
+.radar .station-row + .station-row:before,
+.radar .board-item + .board-item:before {
+  content: '';
+  height: 1px;
+  background: var(--stroke);
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+}
+.radar .train-row .train-art {
+  width: 70px;
+  filter: drop-shadow(0 4px 4px #173b5514);
+}
+.radar .train-row.dense {
+  gap: 12px;
+}
+.radar .side-marker {
+  width: 4px;
+  height: 46px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--service);
+}
+.radar .train-row .body,
+.radar .station-row .body,
+.radar .board-item .body {
+  gap: 3px;
+}
+.radar .body > strong,
+.radar .direction > span,
+.radar .row-meta span,
+.radar .station-row .body > span,
+.radar .route-name,
+.radar .train-id span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radar .body > strong {
+  font-size: 14px;
+  font-weight: 670;
+  letter-spacing: -0.021em;
+  line-height: 1.3;
+}
+.radar .body .row-meta {
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 520;
+  color: var(--muted);
+}
+.radar .service {
+  background: color-mix(in srgb, var(--service) 10%, var(--surface));
+  color: color-mix(in srgb, var(--service) 76%, #0c2432);
+  font-size: 11.5px;
+  font-weight: 720;
+  padding: 2px 6px;
+  line-height: 1.23;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.radar.night .service {
+  background: color-mix(in srgb, var(--service) 23%, var(--surface));
+  color: color-mix(in srgb, var(--service) 52%, #fff);
+}
+.radar .direction,
+.radar .station-row .body > span,
+.radar .route-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+.radar .direction > span {
+  flex: 0 1 auto;
+  min-width: 24px;
+}
+.radar .direction .lucide {
+  opacity: 0.75;
+}
+.radar .pass-evidence {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.radar .crossing {
+  display: flex;
+  gap: 5px;
+  color: var(--blue);
+  align-items: center;
+  font-weight: 560;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.radar .station-row {
+  min-height: 64px;
+}
+.radar .station-row .body > span,
+.radar .route-name {
+  display: block;
+}
+.radar .spot-icon,
+.radar .hint-icon {
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: var(--selected);
+  border-radius: 12px;
+  width: 37px;
+  height: 37px;
+  flex: none;
+}
+.radar .station-row .station-suffix {
+  white-space: nowrap;
+}
+.radar .shortcut-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.radar .shortcut-grid button,
+.radar .cities button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 585;
+  padding: 11px 9px;
+  border-radius: 11px;
+  background: var(--subtle);
+  text-align: left;
+  letter-spacing: -0.02em;
+}
+.radar .shortcut-grid button svg:first-child,
+.radar .cities svg {
+  color: var(--blue);
+}
+.radar .shortcut-grid button svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.radar .cities {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.radar .cities button {
+  border: 1px solid var(--stroke);
+  background: transparent;
+  padding: 9px 12px;
+  border-radius: 20px;
+}
+.radar .hint {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  padding: 30px 14px 22px;
+}
+.radar .hint p {
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 13px;
+  margin: 7px 0 14px;
+  max-width: 260px;
+}
+.radar .hint-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  margin-bottom: 15px;
+}
+.radar .radius {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  margin: 0 0 10px;
+  font-size: 11.5px;
+}
+.radar .radius .segmented {
+  flex: 1;
+  gap: 0;
+}
+.radar .radius .segmented button {
+  font-size: 11.5px;
+}
+.radar .panel .active-search {
+  box-sizing: content-box;
+  padding: 14px var(--pad);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 2;
+  margin-inline: calc(-1 * var(--pad));
+  border-bottom: 1px solid var(--stroke);
+}
+.radar .active-search .text-btn {
+  font-size: 13.5px;
+  min-height: 42px;
+}
+.radar .input-inner {
+  min-width: 0;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+}
+.radar .input-inner:focus-within,
+.radar .between label:focus-within {
+  border-color: var(--blue);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--selected);
+}
+.radar .input-inner input,
+.radar .between input {
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  color: var(--ink);
+  outline: none !important;
+}
+.radar .input-inner button {
+  width: 25px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+}
+.radar .search-results {
+  padding-top: 5px;
+}
+.radar .search-results .focused {
+  background: var(--selected);
+}
+.radar .between {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.radar .between label {
+  border: 1px solid transparent;
+  padding-right: 40px;
+  height: 48px;
+}
+.radar .between label span {
+  min-width: 36px;
+  font-weight: 510;
+  font-size: 12px;
+}
+.radar .between label button {
+  text-align: left;
+  color: var(--ink);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 10px 0;
+}
+.radar .between .swap {
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 17px);
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  color: var(--blue);
+}
+@media (hover: hover) {
+  .radar .train-row:hover,
+  .radar .station-row:hover,
+  .radar .board-item:hover,
+  .radar .cities button:hover,
+  .radar .shortcut-grid button:hover,
+  .radar .search-btn:hover,
+  .radar .tabs button:hover,
+  .radar .segmented button:hover,
+  .radar .count:hover {
+    color: var(--blue);
+  }
+  .radar .train-row:hover,
+  .radar .station-row:hover,
+  .radar .board-item:hover,
+  .radar .cities button:hover,
+  .radar .shortcut-grid button:hover {
+    background: var(--hover);
+  }
+  .radar .ride-preview:hover .play-poster {
+    color: #143254;
+    background: white;
+  }
+}
+@media (max-height: 810px) {
+  .radar .titlebar {
+    height: 60px;
+  }
+  .radar .main-tabs {
+    margin-top: 7px;
+    height: 38px;
+  }
+  .radar .train-row {
+    padding-block: 10px;
+    min-height: 70px;
+  }
+  .radar .train-row .body {
+    gap: 2px;
+  }
+  .radar .poster-block .section-heading {
+    margin: 11px 0 7px;
+  }
+  .radar .ride-preview {
+    aspect-ratio: 2.52;
+  }
+}
+@media (max-height: 540px) {
+  .radar .titlebar {
+    height: 49px;
+  }
+  .radar .identity img {
+    width: 30px;
+    height: 30px;
+  }
+  .radar .panel .panel-footer {
+    height: 35px;
+  }
+}
+@media (max-width: 855px) {
+  .radar .train-row .train-art {
+    width: 56px;
+  }
+  .radar .train-row {
+    gap: 9px;
+  }
+  .radar .shortcut-grid button {
+    font-size: 12px;
+  }
+  .radar .ride-label {
+    left: 12px;
+    bottom: 11px;
+  }
+  .radar .ride-label strong {
+    font-size: 16.5px;
+  }
+  .radar .play-poster {
+    right: 10px;
+    bottom: 11px;
+    font-size: 11px;
+  }
+}
+.radar.mobile .panel {
+  width: 100%;
+  max-width: none;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 0;
+  border-radius: 23px 23px 0 0;
+  transition: height 0.26s cubic-bezier(0.25, 0.8, 0.3, 1);
+  box-shadow:
+    0 -4px 20px #11263e17,
+    var(--outline);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.radar.mobile .panel.dragging {
+  transition: none;
+}
+.radar.mobile .panel .handle {
+  height: 24px;
+  width: 100%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.radar .handle i {
+  display: block;
+  height: 5px;
+  width: 40px;
+  background: var(--border);
+  border-radius: 4px;
+}
+.radar.mobile .panel .mini-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px var(--pad) 12px;
+}
+.radar .mini-content .expand-mini {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  justify-content: space-between;
+  text-align: left;
+  gap: 9px;
+}
+.radar.mobile .active-search {
+  padding-top: 5px;
+  padding-bottom: 11px;
+}
+.radar.mobile .input-inner input,
+.radar.mobile .between input {
+  font-size: 16px;
+}
+.radar.mobile .main-tabs {
+  margin-top: 8px;
+  height: 39px;
+}
+.radar.mobile .main-tabs button {
+  font-size: 13px;
+}
+.radar.mobile .sheet-page {
+  padding-bottom: 30px;
+}
+.radar.mobile .sheet-page:has(.active-search) {
+  padding-bottom: 140px;
+}
+.radar.mobile .poster-block .section-heading {
+  margin: 10px 0 8px;
+}
+.radar.mobile .poster-block .ride-preview {
+  aspect-ratio: 2.35;
+  max-height: 210px;
+}
+.radar.mobile .train-row .train-art {
+  width: 62px;
+}
+.radar.mobile .panel .subhead {
+  margin-top: -4px;
+  height: 38px;
+}
+.radar.mobile .train-row {
+  min-height: 83px;
+}
+@media (max-width: 359px) {
+  .radar.mobile .tabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .radar.mobile .search-btn {
+    font-size: 13px;
+  }
+  .radar.mobile .train-row .train-art {
+    width: 48px;
+  }
+}
+
+.radar .postage {
+  background-size: auto 95px;
+  display: block;
+  width: 48px;
+  height: 41px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #204e771c;
+}
+.radar .ride-grid {
+  display: grid;
+  gap: 12px;
+}
+.radar .mural .vista {
+  object-fit: cover;
+}
+.radar .mural.ride-preview:after {
+  background: linear-gradient(0deg, #061d39ee 0%, #08274780 25%, transparent 52%);
+}
+.radar .mural .play-poster {
+  background: #fafffff0;
+  color: #122e4f;
+  box-shadow: 0 2px 5px #07245920;
+}
+
+/* Size the first postcard to the visible half sheet, including iOS safe areas. */
+.radar.mobile .half .poster-block {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 37px;
+  padding-top: 11px;
+}
+.radar.mobile .half .poster-swipe {
+  grid-area: 1/1;
+  min-width: 0;
+}
+.radar.mobile .half .poster-block .ride-preview {
+  height: clamp(72px, calc(var(--inset) - 165px - env(safe-area-inset-bottom)), 154px);
+  aspect-ratio: auto;
+}
+.radar.mobile .half .poster-block .section-heading {
+  grid-area: 2/1;
+  width: 186px;
+  margin: 0;
+  justify-self: center;
+}
+.radar.mobile .half .poster-block .section-heading h2 {
+  display: none;
+}
+.radar.mobile .half .poster-block .poster-arrows {
+  width: 100%;
+  justify-content: space-between;
+}
+.radar.mobile .half .poster-arrows button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  color: var(--muted);
+}
+.radar.mobile .half .poster-block .dots {
+  grid-area: 2/1;
+  justify-self: center;
+  margin: 0;
+  align-self: center;
+}
+.radar.mobile .half .poster-block .dots button {
+  padding: 14px 6px;
+}
+.radar.mobile .half .mural .vista {
+  object-position: 50% 46%;
+}
+.radar.mobile .half .ride-label {
+  bottom: 10px;
+  left: 14px;
+}
+.radar.mobile .half .play-poster {
+  bottom: 12px;
+}
+@media (max-height: 777px) {
+  .radar.mobile .half .poster-block .ride-preview {
+    height: clamp(64px, calc(var(--inset) - 137px - env(safe-area-inset-bottom)), 136px);
+  }
+  .radar.mobile .half .ride-label {
+    gap: 0;
+    bottom: 9px;
+  }
+  .radar.mobile .half .ride-label strong {
+    font-size: 17px;
+  }
+  .radar.mobile .half .ride-label > span {
+    font-size: 11px;
+  }
+  .radar.mobile .half .play-poster {
+    bottom: 10px;
+    right: 11px;
+  }
+}
+@media (max-height: 625px) {
+  .radar.mobile .half .ride-label > span {
+    display: none;
+  }
+  .radar.mobile .half .play-poster {
+    padding: 6px 10px;
+    bottom: 8px;
+  }
+  .radar.mobile .half .ride-preview {
+    border-radius: 12px;
+  }
+}
+
+.radar .dialog.artwork.surface,
+.radar.mobile .dialog.artwork.surface {
+  margin: auto;
+  inset: 0;
+  width: min(1080px, calc(100vw - 64px), calc((100dvh - 168px) * 2.25));
+  max-height: calc(100dvh - 32px);
+  border-radius: 24px;
+  padding-bottom: 0;
+  min-width: min(95vw, 420px);
+}
+.radar .dialog.artwork::backdrop,
+.radar.mobile .dialog.artwork::backdrop {
+  background: #0a162f8c;
+  backdrop-filter: blur(10px);
+}
+.radar .dialog.artwork .dialog-body,
+.radar.mobile .dialog.artwork .dialog-body {
+  padding: 0;
+}
+.radar .dialog.artwork header {
+  padding: 12px 18px;
+}
+@media (max-width: 800px) {
+  .radar.mobile .dialog.artwork.surface,
+  .radar .dialog.artwork.surface {
+    width: calc(100vw - 20px);
+    min-width: 0;
+    max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .radar.mobile .dialog.artwork header {
+    padding: 13px 15px;
+  }
+}
+@media (max-height: 470px) {
+  .radar .dialog.artwork.surface {
+    width: min(100vw - 18px, 610px);
+    max-height: calc(100dvh - 12px);
+  }
+  .radar .dialog.artwork header {
+    padding: 6px 14px;
+  }
+}
+
+.radar .traffic-mode {
+  margin: 16px 0 13px;
+}
+.radar .ranking-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 24px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+  border-bottom: 1px solid var(--stroke);
+}
+.radar .ranking-list .station-row {
+  min-height: 69px;
+  gap: 9px;
+}
+.radar .ranking-list .station-suffix {
+  font-size: 14px;
+  font-weight: 690;
+  letter-spacing: -0.025em;
+  background: none;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.radar .rank-no {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+  text-align: center;
+  min-width: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar .question-examples {
+  margin: 6px 0 10px;
+}
+.radar .question-examples button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 0;
+  line-height: 1.38;
+  font-size: 13px;
+  text-align: left;
+  font-weight: 535;
+  letter-spacing: -0.01em;
+}
+.radar .question-examples button + button {
+  border-top: 1px solid var(--stroke);
+}
+.radar .question-examples button svg {
+  color: var(--blue);
+}
+.radar .question-examples button svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.radar .answer-detail {
+  border-radius: 16px;
+  padding: 14px 15px 10px;
+  background: var(--subtle);
+  margin: 10px 0 6px;
+  line-height: 1.45;
+}
+.radar .answer-detail .split strong {
+  font-family: var(--heading);
+  font-weight: 815;
+  font-size: 20px;
+  letter-spacing: -0.036em;
+}
+.radar .answer-detail time {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 570;
+}
+.radar .answer-detail p {
+  font-size: 12.5px;
+  font-weight: 540;
+  margin: 4px 0;
+}
+.radar .answer-detail p + p {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.radar .answer-detail .text-btn {
+  min-height: 32px;
+  font-size: 13px;
+}
+.radar .reset-questions {
+  font-size: 12px;
+  padding-block: 9px;
+}
+.radar .question-loading {
+  padding: 28px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.radar .match-badge {
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 710;
+}
+@media (hover: hover) {
+  .radar .question-examples button:hover {
+    color: var(--blue);
+  }
+}

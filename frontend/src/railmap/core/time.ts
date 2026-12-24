@@ -14,10 +14,17 @@ export const dayLabel = (day: number, long = false) =>
     ...(long ? { weekday: 'short' } : {}),
   })
 export const pad = (n: number) => String(n).padStart(2, '0')
+// Follows Safarnama's own clock setting.
+let twelveHour = false
+export const setTwelveHours = (on: boolean) => {
+  twelveHour = on
+}
 export function fmt(value: number) {
   if (!Number.isFinite(value)) return '—'
   const mins = ((Math.floor(value) % 1440) + 1440) % 1440
-  return pad(Math.floor(mins / 60)) + ':' + pad(mins % 60)
+  const h = Math.floor(mins / 60)
+  if (twelveHour) return (h % 12 || 12) + ':' + pad(mins % 60) + (h < 12 ? ' AM' : ' PM')
+  return pad(h) + ':' + pad(mins % 60)
 }
 export const clock = (ts: number) => fmt((ts + IST) / MIN)
 export function duration(mins: number) {

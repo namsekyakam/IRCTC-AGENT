@@ -1,0 +1,949 @@
+.radar .train-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  margin-bottom: 10px;
+}
+.radar .train-title .train-art {
+  width: 82px;
+  filter: drop-shadow(0 6px 5px #002d541e);
+}
+.radar .train-title h1 {
+  font-size: 20px;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+.radar .train-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 5px;
+  line-height: 1.4;
+}
+.radar .train-id .service {
+  font-size: 12.5px;
+}
+.radar .journey {
+  margin: 15px 0;
+}
+.radar .trip-ends,
+.radar .trip-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.radar .trip-ends {
+  font-size: 13.5px;
+  font-weight: 660;
+  letter-spacing: -0.025em;
+}
+.radar .trip-ends button {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.radar .trip-ends svg {
+  color: var(--muted);
+}
+.radar .progress-line {
+  height: 4px;
+  background: var(--stroke);
+  position: relative;
+  margin: 9px 4px 8px;
+  border-radius: 3px;
+}
+.radar .progress-line i,
+.radar .progress-line:after,
+.radar .progress-line:before,
+.radar .progress-line i:after {
+  position: absolute;
+  display: block;
+  content: '';
+  height: 100%;
+  border-radius: 3px;
+  background: var(--blue);
+}
+.radar .progress-line:after,
+.radar .progress-line:before,
+.radar .progress-line i:after {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  top: 50%;
+  transform: translateY(-50%);
+  left: -4px;
+}
+.radar .progress-line:after {
+  background: var(--surface);
+  border: 2px solid var(--muted);
+  left: auto;
+  right: -4px;
+}
+.radar .progress-line i:after {
+  left: auto;
+  right: -6px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 2px #1673fc33;
+  z-index: 1;
+}
+.radar .trip-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+}
+.radar .dashboard-stats {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.2fr) minmax(118px, 2.25fr) minmax(60px, 1fr);
+  align-items: center;
+  background: var(--subtle);
+  padding: 12px 4px;
+  border-radius: 15px;
+  min-height: 77px;
+  margin: 0 0 12px;
+}
+.radar .dashboard-stats button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.radar .dashboard-stats .speed span,
+.radar .dashboard-stats .arrival {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.radar .speed b,
+.radar .arrival b {
+  font-family: var(--heading);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.2;
+}
+.radar .arrival b {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.radar .dashboard-stats small,
+.radar .next-stop span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.radar .dashboard-stats .next-stop {
+  flex-direction: column;
+  border-inline: 1px solid var(--border);
+  padding: 0 5px;
+  gap: 2px;
+}
+.radar .next-stop b {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+}
+.radar .next-stop b,
+.radar .next-stop span {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.radar .actions {
+  margin-bottom: 5px;
+}
+.radar .panel .actions button {
+  flex: 1;
+  gap: 6px;
+  padding: 7px 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.radar .actions svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+.radar .actions .pressed {
+  background: var(--blue);
+  color: var(--surface);
+}
+.radar .report,
+.radar .notice {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 510;
+  line-height: 1.36;
+}
+.radar .report span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radar .report-source {
+  display: flex;
+  min-width: 0;
+  gap: 3px;
+}
+.radar .report-source time {
+  flex: none;
+}
+.radar .report button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--blue);
+  flex: none;
+}
+.radar .notice {
+  font-size: 12px;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  background: var(--subtle);
+  border-radius: 11px;
+  color: var(--ink);
+}
+.radar .notice.gap i {
+  display: block;
+  width: 33px;
+  border-bottom: 3px dotted var(--blue);
+  flex: none;
+}
+.radar .sticky-tabs {
+  height: 49px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--stroke);
+  margin-inline: calc(-1 * var(--pad));
+  padding-inline: var(--pad);
+  background: var(--surface);
+}
+.radar .sticky-tabs button:nth-child(2) {
+  flex: 1.5;
+}
+.radar .stops-caption,
+.radar .stop-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 65px 67px;
+  align-items: center;
+  gap: 3px;
+  text-align: right;
+}
+.radar .stops-caption {
+  font-size: 11.5px;
+  font-weight: 570;
+  color: var(--muted);
+  padding: 13px 0 7px;
+  line-height: 1.3;
+}
+.radar .stops-caption span:first-child {
+  text-align: left;
+}
+.radar .stop-button {
+  width: 100%;
+  position: relative;
+  padding: 10px 0;
+  min-height: 63px;
+  overflow: visible;
+}
+.radar .station-name,
+.radar .scheduled,
+.radar .runtime {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 570;
+  line-height: 1.27;
+  font-variant-numeric: tabular-nums;
+}
+.radar .station-name {
+  text-align: left;
+  padding-left: 24px;
+}
+.radar .station-name b {
+  font-weight: 630;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.radar .station-name small,
+.radar .runtime small,
+.radar .scheduled small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 520;
+}
+.radar .station-name i {
+  border-radius: 50%;
+  border: 2px solid var(--blue);
+  background: var(--surface);
+  height: 11px;
+  width: 11px;
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 2px var(--surface);
+  z-index: 1;
+}
+.radar .stop-row {
+  position: relative;
+}
+.radar .stop-row:before {
+  content: '';
+  width: 2.5px;
+  background: var(--blue);
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8.25px;
+}
+.radar .stop-row.passed:before {
+  background: #7eabe7;
+}
+.radar .passed .station-name i {
+  border-color: #7eabe7;
+  background: #7eabe7;
+}
+.radar .stop-row:first-child:before {
+  top: 30px;
+}
+.radar .stop-row:last-child:before {
+  bottom: 50%;
+}
+.radar .stop-row.expanded:last-child:before {
+  height: 32px;
+}
+.radar .stop-button:after {
+  content: '';
+  left: 24px;
+  bottom: 0;
+  right: 0;
+  height: 1px;
+  background: var(--stroke);
+  position: absolute;
+}
+.radar .stop-row.next .station-name i {
+  background: var(--bright);
+  height: 13px;
+  width: 13px;
+  left: 3px;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 4px #1b77eb2b;
+}
+.radar .next .station-name b,
+.radar .next .station-name small,
+.radar .stop-row.expanded .station-name b {
+  color: var(--blue);
+}
+.radar .scheduled {
+  font-weight: 490;
+  color: var(--muted);
+}
+.radar .runtime {
+  font-weight: 675;
+}
+.radar .late,
+.radar .runtime .late {
+  color: var(--orange);
+}
+.radar .ok,
+.radar .runtime .ok,
+.radar .early,
+.radar .runtime .early {
+  color: var(--green);
+}
+.radar .stop-more {
+  margin-left: 24px;
+  background: var(--subtle);
+  border-radius: 12px;
+  padding: 5px 11px 8px;
+  margin-top: 4px;
+}
+.radar .stop-more .text-btn {
+  font-size: 12px;
+  gap: 4px;
+}
+.radar .facts {
+  display: grid;
+  grid-template-columns: minmax(40%, 1fr) minmax(0, auto);
+  font-size: 12.5px;
+  gap: 10px 6px;
+  padding: 12px 0;
+}
+.radar .facts .fact {
+  display: contents;
+}
+.radar .facts span {
+  color: var(--muted);
+}
+.radar .facts b {
+  text-align: right;
+  font-weight: 605;
+  overflow-wrap: anywhere;
+}
+.radar .stop-more .facts {
+  font-size: 12px;
+  gap: 8px 4px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.radar .equipment .section-heading {
+  margin-top: 20px;
+  margin-bottom: 2px;
+}
+.radar .stock-type {
+  font-size: 12px;
+  color: var(--blue);
+  font-weight: 640;
+}
+.radar .reference {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--subtle);
+  border-radius: 13px;
+}
+.radar .reference summary {
+  font-size: 13px;
+  font-weight: 630;
+}
+.radar .coach-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.radar .coach-grid button {
+  height: 34px;
+  font-size: 12px;
+  font-weight: 630;
+  border-radius: 7px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 -3px var(--border);
+}
+.radar .coach-grid button.chosen {
+  background: var(--selected);
+  border-color: var(--blue);
+  color: var(--blue);
+  box-shadow: inset 0 -3px var(--blue);
+}
+.radar .car-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  gap: 7px;
+  margin: 11px 0;
+  color: var(--blue);
+}
+.radar .car-label b {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.radar .chart-link {
+  background: var(--subtle);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.radar .chart-link span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.radar .chart-link small {
+  color: var(--muted);
+}
+.radar .speed-card {
+  margin-top: 16px;
+  padding: 14px 12px 10px;
+  background: var(--subtle);
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 610;
+}
+.radar .speed-plot {
+  width: 100%;
+  color: var(--blue);
+  cursor: crosshair;
+  margin: 10px 0 4px;
+}
+.radar .graph-labels {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.radar .days {
+  display: flex;
+  gap: 5px;
+}
+.radar .days span {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  background: var(--subtle);
+  color: var(--muted);
+  border-radius: 9px;
+  height: 35px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.radar .days span.chosen {
+  background: var(--selected);
+  color: var(--blue);
+}
+.radar .reliability {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.radar .reliability strong {
+  color: var(--green);
+  font-size: 29px;
+  font-family: var(--heading);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+}
+.radar .history .split {
+  font-size: 12px;
+  border-bottom: 1px solid var(--stroke);
+  padding-block: 8px;
+}
+.radar .station-buttons button {
+  flex: 1;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.radar .board-types button:nth-child(2) {
+  flex: 1.45;
+}
+.radar .board-item {
+  min-height: 75px;
+}
+.radar .board-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  min-width: 55px;
+  font-variant-numeric: tabular-nums;
+}
+.radar .board-time small,
+.radar .platform {
+  color: var(--muted);
+  font-size: 11px;
+}
+@media (hover: hover) {
+  .radar .stop-button:hover .station-name b,
+  .radar .trip-ends button:hover,
+  .radar .dashboard-stats button:hover {
+    color: var(--blue);
+  }
+}
+.radar.mobile .train-title {
+  margin: 0 0 6px;
+  min-height: 52px;
+  gap: 10px;
+}
+.radar.mobile .train-title .train-art {
+  width: 68px;
+}
+.radar.mobile .train-title h1 {
+  font-size: 18px;
+}
+.radar.mobile .journey {
+  margin: 11px 0 12px;
+}
+.radar.mobile .trip-ends {
+  font-size: 13px;
+}
+.radar.mobile .dashboard-stats {
+  min-height: 69px;
+  margin-bottom: 10px;
+  padding-block: 9px;
+}
+.radar.mobile .train-title.compact {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.radar.mobile .train-title.compact h1 {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radar.mobile .train-title.compact .train-art {
+  width: 50px;
+}
+.radar.mobile .train-title.compact .train-id {
+  margin-bottom: 3px;
+}
+@media (max-width: 370px) {
+  .radar.mobile .train-title h1 {
+    font-size: 16px;
+  }
+  .radar.mobile .train-title .train-art {
+    width: 56px;
+  }
+  .radar.mobile .panel .actions button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .radar.mobile .dashboard-stats {
+    grid-template-columns: 72px minmax(98px, 1fr) 64px;
+  }
+  .radar.mobile .stop-more {
+    padding-inline: 8px;
+  }
+  .radar.mobile .stop-more .text-btn {
+    font-size: 11px;
+  }
+  .radar.mobile .stop-button,
+  .radar.mobile .stops-caption {
+    grid-template-columns: minmax(0, 1fr) 55px 59px;
+  }
+}
+
+.radar .station-hero {
+  position: relative;
+  display: flex;
+  isolation: isolate;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 123px;
+  padding: 22px 14px 15px;
+  overflow: hidden;
+  border-radius: 16px;
+  --station-sky: #75c2ed;
+  --station-haze: #ffedc1;
+}
+.radar.night .station-hero {
+  --station-sky: #192c54;
+  --station-haze: #e3976a;
+}
+.radar .station-hero.photographed {
+  min-height: 147px;
+  justify-content: flex-start;
+  padding: 23px 15px 13px;
+  background: var(--subtle);
+}
+.radar .station-scene,
+.radar .station-hero > .photo-cover {
+  position: absolute;
+  inset: 0;
+  display: block;
+  height: 100%;
+  width: 100%;
+  z-index: -1;
+}
+.radar .station-hero > .photo-cover {
+  cursor: zoom-in;
+}
+.radar .station-hero.photographed .photo-cover:after {
+  background: linear-gradient(0deg, #07142477, transparent 62%);
+}
+.radar .enamel-wrap {
+  position: relative;
+  text-align: center;
+  isolation: isolate;
+  pointer-events: none;
+  max-width: 100%;
+  min-width: 39%;
+  filter: drop-shadow(0 2px 3px #17231345);
+}
+.radar .enamel-wrap:before,
+.radar .enamel-wrap:after {
+  position: absolute;
+  top: 58%;
+  content: '';
+  width: 6px;
+  height: 100%;
+  background: linear-gradient(90deg, #384049, #121619 57%, #303132);
+  z-index: -1;
+}
+.radar .enamel-wrap:before {
+  left: 15%;
+}
+.radar .enamel-wrap:after {
+  right: 15%;
+}
+.radar .enamel {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 16px 7px;
+  min-height: 43px;
+  color: #171610;
+  border: 2px solid #202224;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 1px #ffeb9b,
+    0 2px 0 #392e1b;
+  background: linear-gradient(112deg, #ffdf6b 0%, #ffd143 33%, #ffcb30 74%, #ffdc61 100%);
+}
+.radar .enamel:after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background:
+    radial-gradient(circle at 2px 2px, #675329 0 1.25px, transparent 1.55px),
+    radial-gradient(circle at calc(100% - 2px) 2px, #675329 0 1.25px, transparent 1.55px),
+    radial-gradient(circle at 2px calc(100% - 2px), #675329 0 1.25px, transparent 1.55px),
+    radial-gradient(
+      circle at calc(100% - 2px) calc(100% - 2px),
+      #675329 0 1.25px,
+      transparent 1.55px
+    );
+}
+.radar .enamel-native {
+  font:
+    700 var(--board-native)/1.26 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.radar .station-head .enamel h1 {
+  font-family: 'Inter Variable', sans-serif;
+  text-transform: uppercase;
+  font-size: var(--board-type);
+  font-weight: 825;
+  letter-spacing: 0.015em;
+  line-height: 1.1;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.radar .station-facts {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 540;
+  margin-top: 12px;
+  line-height: 1.2;
+}
+.radar .station-facts b {
+  font-size: 12px;
+  letter-spacing: 0.045em;
+  color: var(--ink);
+  background: var(--subtle);
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.radar .station-facts span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.radar .station-symbol {
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+.radar .station-facts span:last-child {
+  margin-left: auto;
+}
+.radar .station-head {
+  margin-bottom: 13px;
+}
+.radar .station-area {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+.radar.mobile .station-hero,
+.radar.mobile .station-hero.photographed {
+  min-height: 120px;
+}
+@media (max-width: 370px) {
+  .radar .station-facts {
+    gap: 7px;
+    font-size: 11px;
+  }
+  .radar .station-head .enamel h1 {
+    font-size: min(17px, var(--board-type));
+  }
+  .radar .station-hero,
+  .radar .station-hero.photographed {
+    padding-inline: 9px;
+  }
+  .radar .enamel {
+    padding-inline: 10px;
+  }
+}
+
+.radar .departures {
+  --cols: 64px minmax(0, 1fr) 65px;
+  border-radius: 13px;
+  isolation: isolate;
+  margin-block: 9px 5px;
+}
+.radar .departures.with-pf {
+  --cols: 64px minmax(0, 1fr) 30px 61px;
+}
+.radar .departure,
+.radar .board-header {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.radar .board-header {
+  padding: 9px 9px;
+  background: #162b44;
+  color: #e2edfa;
+  font-size: 10.5px;
+  font-weight: 680;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-radius: 9px;
+}
+.radar.night .board-header {
+  background: #08172b;
+  color: #fbd264;
+}
+.radar .board-header span:last-child,
+.radar .board-status {
+  text-align: right;
+}
+.radar .with-pf .board-header span:nth-child(3) {
+  text-align: center;
+}
+.radar .departure {
+  position: relative;
+  padding: 12px 9px;
+  border-radius: 9px;
+  min-height: 68px;
+}
+.radar .departure + .departure:before {
+  position: absolute;
+  inset: 0 8px auto;
+  height: 1px;
+  background: var(--stroke);
+  content: '';
+}
+.radar .departure-clock,
+.radar .board-status {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.radar .departure-clock b {
+  white-space: nowrap;
+  font-size: 14px;
+  letter-spacing: -0.035em;
+  font-weight: 715;
+}
+.radar .departure-clock small,
+.radar .departure-clock s,
+.radar .board-status small {
+  color: var(--muted);
+  font-size: 10.75px;
+  font-weight: 510;
+}
+.radar .departure .body {
+  gap: 5px;
+}
+.radar .departure .body > strong {
+  font-size: 13.5px;
+}
+.radar .departure .body .row-meta {
+  gap: 6px;
+  font-size: 11px;
+}
+.radar .departure .service {
+  font-size: 11px;
+  padding: 2px 4px;
+  align-self: start;
+}
+.radar .departure .pf {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.radar .departure .pf b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding-inline: 3px;
+  border-radius: 6px;
+  background: var(--selected);
+  color: var(--blue);
+}
+.radar .departure .pf.listed b {
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--muted);
+  background: none;
+}
+.radar .board-status b {
+  font-size: 11.5px;
+  font-weight: 595;
+}
+.radar .departure.cancelled strong {
+  text-decoration: line-through;
+}
+@media (hover: hover) {
+  .radar .departure:hover {
+    background: var(--hover);
+    color: var(--blue);
+  }
+}
+@media (max-width: 369px) {
+  .radar .departure,
+  .radar .board-header {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .radar .departures.with-pf {
+    --cols: 58px minmax(0, 1fr) 26px 54px;
+  }
+  .radar .departure-clock b {
+    font-size: 13px;
+  }
+  .radar .departure .body > strong {
+    font-size: 12.5px;
+  }
+  .radar .board-status b {
+    font-size: 11px;
+  }
+}

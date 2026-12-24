@@ -919,8 +919,23 @@ async def call_mcp_tool(payload: dict):
 
 # Mount React production build if available
 dist_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "dist")
+
+
+class SiteFiles(StaticFiles):
+    """The built website. Files that never change under the same name are kept by the browser."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        folder = os.path.relpath(full_path, dist_dir).split(os.sep)[0]
+        if folder == "assets":
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif folder in ("photos", "map-art"):
+            response.headers["Cache-Control"] = "public, max-age=604800"
+        return response
+
+
 if os.path.exists(dist_dir):
-    app.mount("/", StaticFiles(directory=dist_dir, html=True), name="frontend")
+    app.mount("/", SiteFiles(directory=dist_dir, html=True), name="frontend")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@ import { expand } from '../../src/railmap/core/transfer.ts'
 
 const dir = new URL('../../../backend/app/data/railmap/', import.meta.url)
 export const read = (name) => JSON.parse(brotliDecompressSync(readFileSync(new URL(name + '.json.br', dir))))
+export const services = () => expand(read('services'))
 export function load() {
-  installNetwork(expand(read('services')))
+  installNetwork(services())
   installRails(read('tracks'))
 }

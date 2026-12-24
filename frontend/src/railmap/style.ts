@@ -1,163 +1,380 @@
-import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
-import type { Overview } from './data';
+import type { StyleSpecification, LayerSpecification, ExpressionSpecification } from 'maplibre-gl'
+import { land } from './land'
 
-/**
- * The base map: free OpenFreeMap street tiles in Safarnama's colours. It draws no country or
- * state borders on purpose: the free border data doesn't match India's official map.
- */
-const palettes = {
-  light: {
-    water: '#C9DDF2', land: '#F6F3EC', green: '#DDE8D2', built: '#ECE8DF', road: '#FFFFFF', roadEdge: '#E2DACB',
-    building: '#E3DED3', rail: '#8C9BB5', text: '#4A566B', halo: '#FFFFFF', waterText: '#5C86B0',
-  },
-  dark: {
-    water: '#0A1422', land: '#141C29', green: '#17251F', built: '#1A2332', road: '#2A364A', roadEdge: '#202A3B',
-    building: '#263247', rail: '#50658C', text: '#A9B6CB', halo: '#0F1722', waterText: '#4E77A6',
-  },
-};
-
-const byZoom = (...stops: number[]): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], ...stops];
-const label: ExpressionSpecification = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']];
-const font = ['Noto Sans Regular'];
-
-// Worded as the street map words it, so the two show as one.
-const CREDIT = 'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
-
-export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-
-export function mapStyle(dark: boolean, accent: string, overview: Overview | null): StyleSpecification {
-  const c = dark ? palettes.dark : palettes.light;
-  const osm = (id: string, layer: string, rest: object) => ({ id, source: 'osm', 'source-layer': layer, ...rest }) as LayerSpecification;
-  const road = (id: string, classes: string[], minzoom: number, width: ExpressionSpecification, color: string) =>
-    osm(id, 'transportation', {
-      type: 'line',
-      minzoom,
-      filter: ['in', 'class', ...classes],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': color, 'line-width': width },
-    });
-  return {
-    version: 8,
-    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: {
-      land: { type: 'geojson', data: overview?.land ?? EMPTY },
-      osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
-      rails: { type: 'geojson', data: overview?.rails ?? EMPTY, attribution: CREDIT },
-      route: { type: 'geojson', data: EMPTY },
-      stops: { type: 'geojson', data: EMPTY },
-      area: { type: 'geojson', data: EMPTY },
-      coaches: { type: 'geojson', data: EMPTY },
+const zoom = (...stops: number[]): ExpressionSpecification => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...stops,
+]
+const text: ExpressionSpecification = [
+  'coalesce',
+  ['get', 'name:en'],
+  ['get', 'name_en'],
+  ['get', 'name'],
+]
+const font = ['Noto Sans Regular']
+const road = (
+  id: string,
+  classes: string[],
+  minzoom: number,
+  width: ExpressionSpecification,
+  color: string,
+): LayerSpecification => ({
+  id,
+  source: 'osm',
+  'source-layer': 'transportation',
+  type: 'line',
+  minzoom,
+  filter: ['in', 'class', ...classes],
+  layout: { 'line-cap': 'round', 'line-join': 'round' },
+  paint: { 'line-color': color, 'line-width': width },
+})
+const ground: LayerSpecification[] = [
+  {
+    id: 'landcover',
+    source: 'osm',
+    'source-layer': 'landcover',
+    type: 'fill',
+    paint: {
+      'fill-color': [
+        'match',
+        ['get', 'class'],
+        'wood',
+        '#91cfa0',
+        'grass',
+        '#bce3ac',
+        'ice',
+        '#ffffff',
+        'sand',
+        '#efdfb8',
+        'wetland',
+        '#b6dbcf',
+        '#e6e8cb',
+      ],
+      'fill-opacity': zoom(3, 0.38, 6, 0.46, 10, 0.62, 15, 0.68),
     },
-    layers: [
-      { id: 'sea', type: 'background', paint: { 'background-color': c.water } },
-      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': c.land, 'fill-antialias': false } },
-      // Shown once the street tiles are in: their own coastline is far more exact than ours.
-      { id: 'paper', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': c.land } },
-      osm('green', 'landcover', {
-        type: 'fill',
-        filter: ['in', 'class', 'wood', 'grass', 'wetland'],
-        paint: { 'fill-color': c.green, 'fill-opacity': byZoom(4, 0.45, 10, 0.8) },
-      }),
-      osm('built', 'landuse', {
-        type: 'fill',
-        minzoom: 6,
-        filter: ['in', 'class', 'residential', 'commercial', 'industrial'],
-        paint: { 'fill-color': c.built },
-      }),
-      osm('water', 'water', { type: 'fill', paint: { 'fill-color': c.water } }),
-      osm('rivers', 'waterway', { type: 'line', paint: { 'line-color': c.water, 'line-width': byZoom(5, 0.6, 10, 1.4, 16, 5) } }),
-      road('streets', ['minor', 'service'], 12.5, byZoom(12.5, 0.5, 15, 3, 18, 12), c.road),
-      road('roads', ['secondary', 'tertiary'], 10, byZoom(10, 0.6, 14, 3, 18, 16), c.road),
-      road('highway-edges', ['motorway', 'trunk', 'primary'], 7, byZoom(7, 0.8, 11, 2.4, 14, 5, 18, 24), c.roadEdge),
-      road('highways', ['motorway', 'trunk', 'primary'], 8, byZoom(8, 0.4, 11, 1.4, 14, 3.6, 18, 21), c.road),
-      osm('buildings', 'building', {
-        type: 'fill-extrusion',
-        minzoom: 14,
-        paint: {
-          'fill-extrusion-color': c.building,
-          'fill-extrusion-opacity': byZoom(14, 0, 15, 0.85),
-          'fill-extrusion-height': ['min', 90, ['coalesce', ['get', 'render_height'], 6]],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-        },
-      }),
-      {
-        id: 'rails',
-        type: 'line',
-        source: 'rails',
-        maxzoom: 9.5,
-        layout: { 'line-join': 'round' },
-        paint: { 'line-color': c.rail, 'line-width': byZoom(3, 0.5, 6, 0.9, 9, 1.4), 'line-opacity': byZoom(3, 0.55, 8.5, 0.8, 9.5, 0) },
-      },
-      road('tracks', ['rail'], 8.5, byZoom(8.5, 0.8, 13, 1.8, 17, 4), c.rail),
-      osm('sleepers', 'transportation', {
-        type: 'line',
-        minzoom: 13,
-        filter: ['==', 'class', 'rail'],
-        paint: { 'line-color': c.land, 'line-width': byZoom(13, 0.8, 17, 2.2), 'line-dasharray': [3, 3] },
-      }),
-      { id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': accent, 'fill-opacity': 0.08 } },
-      { id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': accent, 'line-width': 1.5, 'line-dasharray': [3, 2] } },
-      {
-        id: 'route-edge',
-        type: 'line',
-        source: 'route',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': c.halo, 'line-width': byZoom(4, 5, 10, 8, 16, 12), 'line-opacity': 0.9 },
-      },
-      {
-        id: 'route',
-        type: 'line',
-        source: 'route',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': byZoom(4, 2.4, 10, 4, 16, 6), 'line-opacity': ['case', ['get', 'done'], 0.38, 1] },
-      },
-      {
-        id: 'stops',
-        type: 'circle',
-        source: 'stops',
-        paint: {
-          'circle-radius': byZoom(4, 1.6, 8, 3.6, 14, 6),
-          'circle-color': c.halo,
-          'circle-stroke-color': ['get', 'color'],
-          'circle-stroke-width': byZoom(4, 1, 8, 2),
-        },
-      },
-      osm('water-names', 'waterway', {
-        type: 'symbol',
-        minzoom: 9,
-        layout: { 'text-field': label, 'text-font': font, 'text-size': 11, 'symbol-placement': 'line' },
-        paint: { 'text-color': c.waterText, 'text-halo-color': c.halo, 'text-halo-width': 1 },
-      }),
-      osm('road-names', 'transportation_name', {
-        type: 'symbol',
-        minzoom: 13.5,
-        layout: { 'text-field': label, 'text-font': font, 'text-size': 11, 'symbol-placement': 'line', 'symbol-spacing': 320 },
-        paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4 },
-      }),
-      osm('places', 'place', {
-        type: 'symbol',
-        minzoom: 10.5,
-        filter: ['in', 'class', 'city', 'town', 'village', 'suburb'],
-        layout: {
-          'text-field': label,
-          'text-font': font,
-          'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 13, 11.5],
-          'text-padding': 12,
-          'symbol-sort-key': ['get', 'rank'],
-        },
-        paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.5, 'text-opacity': 0.85 },
-      }),
-      {
-        id: 'coaches',
-        type: 'fill-extrusion',
-        source: 'coaches',
-        paint: {
-          'fill-extrusion-color': ['get', 'color'],
-          'fill-extrusion-height': ['get', 'top'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-opacity': 1,
-        },
-      },
+  },
+  {
+    id: 'landuse',
+    source: 'osm',
+    'source-layer': 'landuse',
+    type: 'fill',
+    minzoom: 5,
+    paint: {
+      'fill-color': [
+        'match',
+        ['get', 'class'],
+        ['grass', 'park', 'cemetery', 'recreation_ground'],
+        '#c0e5b6',
+        ['industrial', 'commercial'],
+        '#e7e5e6',
+        'residential',
+        '#ebeae6',
+        'hospital',
+        '#f8dfe0',
+        'school',
+        '#f6ebcf',
+        '#eeeae2',
+      ],
+      'fill-opacity': zoom(5, 0.38, 11, 0.75, 15, 0.95),
+    },
+  },
+  {
+    id: 'parks',
+    source: 'osm',
+    'source-layer': 'park',
+    type: 'fill',
+    minzoom: 5,
+    paint: { 'fill-color': '#a4d59f', 'fill-opacity': 0.26 },
+  },
+  {
+    id: 'coast',
+    source: 'osm',
+    'source-layer': 'water',
+    type: 'line',
+    paint: { 'line-color': '#7fc6e2', 'line-width': zoom(3, 0.8, 8, 1.3, 14, 2) },
+  },
+  {
+    id: 'water',
+    source: 'osm',
+    'source-layer': 'water',
+    type: 'fill',
+    paint: { 'fill-color': ['match', ['get', 'class'], 'ocean', '#acdaf6', '#9cd2f4'] },
+  },
+  {
+    id: 'waterway',
+    source: 'osm',
+    'source-layer': 'waterway',
+    type: 'line',
+    paint: { 'line-color': '#8ccce8', 'line-width': zoom(3, 0.6, 7, 1.1, 12, 2.4, 17, 5) },
+  },
+]
+const streets: LayerSpecification[] = [
+  road('streets', ['minor', 'service', 'path'], 12, zoom(12, 0.6, 15, 3, 18, 10), '#fff'),
+  road('secondary', ['secondary', 'tertiary'], 9, zoom(9, 0.5, 13, 2.4, 16, 7, 18, 17), '#fff'),
+  road(
+    'highway-edge',
+    ['motorway', 'primary', 'trunk'],
+    6,
+    zoom(6, 0.6, 10, 1.6, 13, 4, 16, 10, 18, 25),
+    '#e4d4af',
+  ),
+  road(
+    'highways',
+    ['motorway', 'primary', 'trunk'],
+    7,
+    zoom(7, 0.4, 10, 1, 13, 3, 16, 8, 18, 23),
+    '#fff9dd',
+  ),
+  {
+    id: 'buildings',
+    source: 'osm',
+    'source-layer': 'building',
+    type: 'fill',
+    minzoom: 13,
+    paint: { 'fill-color': '#d9d9d7', 'fill-opacity': zoom(13, 0.15, 15, 0.9) },
+  },
+  road('tracks', ['rail'], 8, zoom(8, 1, 13, 2, 17, 5), '#788e9f'),
+  {
+    id: 'ties',
+    source: 'osm',
+    'source-layer': 'transportation',
+    type: 'line',
+    minzoom: 12,
+    filter: ['==', 'class', 'rail'],
+    paint: { 'line-color': 'white', 'line-width': 1, 'line-dasharray': [5, 5] },
+  },
+  {
+    id: 'roadNames',
+    type: 'symbol',
+    source: 'osm',
+    'source-layer': 'transportation_name',
+    minzoom: 12,
+    layout: {
+      'text-field': text,
+      'text-font': font,
+      'symbol-placement': 'line',
+      'text-size': 11,
+      'symbol-spacing': 320,
+    },
+    paint: { 'text-color': '#808795', 'text-halo-color': 'white', 'text-halo-width': 1.5 },
+  },
+  {
+    id: 'riverNames',
+    type: 'symbol',
+    source: 'osm',
+    'source-layer': 'waterway',
+    minzoom: 7,
+    layout: {
+      'text-field': text,
+      'text-font': font,
+      'symbol-placement': 'line',
+      'text-size': 12,
+      'text-letter-spacing': 0.08,
+    },
+    paint: { 'text-color': '#3885b4', 'text-halo-color': '#d6f3ff', 'text-halo-width': 1.2 },
+  },
+  {
+    id: 'places',
+    source: 'osm',
+    'source-layer': 'place',
+    type: 'symbol',
+    minzoom: 10.5,
+    filter: [
+      'all',
+      ['in', 'class', 'city', 'town', 'village', 'suburb', 'neighbourhood', 'hamlet'],
+      ['<=', 'rank', 20],
     ],
-  };
+    layout: {
+      'text-field': text,
+      'text-font': font,
+      'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 13, 11.5],
+      'text-padding': 10,
+      'symbol-sort-key': ['get', 'rank'],
+    },
+    paint: { 'text-color': '#425668', 'text-halo-color': '#ffffff', 'text-halo-width': 1.55 },
+  },
+  {
+    id: 'nations',
+    source: 'osm',
+    'source-layer': 'place',
+    type: 'symbol',
+    maxzoom: 5.65,
+    filter: [
+      'all',
+      ['==', 'class', 'country'],
+      ['!in', 'iso_a2', 'IN', 'CN', 'PK', 'BD', 'NP', 'MM', 'AF', 'BT', 'LK'],
+    ],
+    layout: {
+      'text-field': ['upcase', text],
+      'text-font': font,
+      'text-letter-spacing': 0.17,
+      'text-size': zoom(1, 10, 5, 13),
+      'text-padding': 18,
+    },
+    paint: { 'text-color': '#716f72', 'text-halo-color': '#ffffffcc', 'text-halo-width': 1.5 },
+  },
+]
+
+export const style: StyleSpecification = {
+  version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    // Coastlines only. Safarnama's map draws no borders between countries or states.
+    land: { type: 'geojson', data: land(), maxzoom: 5 },
+    osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+    elevation: {
+      type: 'raster-dem',
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      encoding: 'terrarium',
+      tileSize: 256,
+      maxzoom: 11,
+    },
+    // A cloud-free view from space, from the visitor's choice in Map layers.
+    satellite: {
+      type: 'raster',
+      tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
+      tileSize: 256,
+      maxzoom: 14,
+    },
+  },
+  layers: [
+    { id: 'sea', type: 'background', paint: { 'background-color': '#acdaf6' } },
+    { id: 'fallback', type: 'fill', source: 'land', paint: { 'fill-color': '#f6f4e9' } },
+    {
+      id: 'paper',
+      type: 'background',
+      layout: { visibility: 'none' },
+      paint: { 'background-color': '#f8f8f5' },
+    },
+    {
+      id: 'hypsometry',
+      type: 'color-relief',
+      source: 'elevation',
+      maxzoom: 12,
+      paint: {
+        'color-relief-color': [
+          'interpolate',
+          ['linear'],
+          ['elevation'],
+          -100,
+          '#f7f8ef',
+          0,
+          '#f8f8ef',
+          300,
+          '#f5f4e9',
+          800,
+          '#e7f1e0',
+          1500,
+          '#c3e1c5',
+          2600,
+          '#abd2bd',
+          3700,
+          '#d4d7ca',
+          4800,
+          '#e9ebe4',
+          5700,
+          '#fafafa',
+          8000,
+          '#ffffff',
+        ],
+        'color-relief-opacity': zoom(4, 0.9, 8, 0.63, 11, 0),
+      },
+    },
+    {
+      id: 'terrain',
+      type: 'hillshade',
+      source: 'elevation',
+      maxzoom: 13,
+      paint: {
+        'hillshade-shadow-color': '#618e77',
+        'hillshade-highlight-color': '#ffffff',
+        'hillshade-accent-color': '#7a947f',
+        'hillshade-exaggeration': zoom(1, 0.34, 5, 0.54, 9, 0.4, 12, 0),
+      },
+    },
+    ...ground,
+    {
+      id: 'satellite',
+      type: 'raster',
+      source: 'satellite',
+      layout: { visibility: 'none' },
+      paint: { 'raster-fade-duration': 200 },
+    },
+    ...streets,
+    {
+      id: 'skyline',
+      type: 'fill-extrusion',
+      source: 'osm',
+      'source-layer': 'building',
+      minzoom: 15,
+      paint: {
+        'fill-extrusion-color': '#eeede9',
+        'fill-extrusion-opacity': zoom(15, 0, 16.5, 0.92),
+        'fill-extrusion-height': ['min', 105, ['coalesce', ['get', 'render_height'], 6]],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      },
+    },
+  ],
 }
+type Label = [number, number, string, number?]
+export const labels: Label[] = [
+  [77.2, 28.62, 'New Delhi'],
+  [72.88, 19.08, 'Mumbai'],
+  [88.4, 22.57, 'Kolkata'],
+  [77.59, 12.97, 'Bengaluru'],
+  [80.27, 13.08, 'Chennai'],
+  [78.49, 17.39, 'Hyderabad'],
+  [72.57, 23.03, 'Ahmedabad'],
+  [75.8, 26.92, 'Jaipur'],
+  [80.95, 26.85, 'Lucknow'],
+  [85.14, 25.6, 'Patna'],
+  [76.26, 9.94, 'Kochi'],
+  [91.74, 26.14, 'Guwahati'],
+  [77.4, 23.26, 'Bhopal'],
+  [79.08, 21.15, 'Nagpur'],
+  [74.8, 34.08, 'Srinagar'],
+  [74.85, 31.63, 'Amritsar'],
+  [73.85, 18.52, 'Pune'],
+  [85.83, 20.3, 'Bhubaneswar'],
+  [83.3, 17.7, 'Visakhapatnam'],
+  [73.82, 15.49, 'Goa'],
+  [76.8, 30.74, 'Chandigarh'],
+  [75.85, 22.72, 'Indore', 4.6],
+  [83, 25.32, 'Varanasi', 4.6],
+  [81.63, 21.25, 'Raipur', 4.6],
+  [85.31, 23.34, 'Ranchi', 4.6],
+  [73, 26.3, 'Jodhpur', 4.6],
+  [72.83, 21.2, 'Surat', 4.8],
+  [76.95, 11.01, 'Coimbatore', 5],
+  [78.12, 9.93, 'Madurai', 4.8],
+  [88.4, 26.7, 'Siliguri', 4.6],
+  [76.6, 12.3, 'Mysuru', 5.4],
+  [74.86, 12.9, 'Mangaluru', 4.9],
+  [78.17, 26.21, 'Gwalior', 5],
+  [78.03, 27.18, 'Agra', 5],
+  [79.86, 6.93, 'Colombo'],
+  [67.01, 24.86, 'Karachi'],
+  [90.4, 23.81, 'Dhaka'],
+  [85.32, 27.7, 'Kathmandu'],
+  [73.05, 33.72, 'Islamabad'],
+  [96.15, 16.85, 'Yangon'],
+  [74.33, 31.52, 'Lahore', 5],
+  [69.2, 34.53, 'Kabul'],
+  [100.52, 13.75, 'Bangkok'],
+]
+export const regions: Label[] = [
+  [79.1, 23.7, 'INDIA'],
+  [90.45, 24.5, 'BANGLADESH'],
+  [64.7, 17, 'Arabian Sea', 1],
+  [89.3, 14.5, 'Bay of Bengal', 1],
+  [80.7, 7.35, 'SRI LANKA'],
+  [69, 29, 'PAKISTAN'],
+  [86.8, 29.1, 'NEPAL'],
+  [96.7, 21, 'MYANMAR'],
+  [92, 33.6, 'CHINA'],
+  [62.5, 33.8, 'AFGHANISTAN'],
+  [90.4, 27.4, 'BHUTAN'],
+  [80, 2, 'Indian Ocean', 1],
+]

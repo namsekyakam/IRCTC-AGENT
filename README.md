@@ -53,11 +53,12 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 - **Private buses**: no open data exists, so each bus leg links to redBus.
 
 ### 🗺️ Live train map
-* Every running train on its real track, with train details, station boards, "What just passed me?" and a 3D ride along.
+* Every running train on its real track, with train details, station boards, "What just passed me?", station delays, saved trains and a satellite view.
+* Ride any train in 3D, with real terrain, mapped stations and 33 landmarks, plus five scenic rides. Rail Passport keeps a private log of journeys, and Mystery station is a daily photo puzzle.
 * Positions come from the timetable, usual delays and, where available, live reports that the visitor's browser asks [Loko](https://loko.devh.in) for. They are estimates, and the page says so.
 * The map and its data are only downloaded when the map is opened. Files are in `backend/app/data/railmap`; to update them, run `node frontend/scripts/build-railmap.mjs <TrainRadar checkout>`.
 * Tests: `npm test` in `frontend`.
-* Credits: calculations from [TrainRadar](https://github.com/CodeSarthak/trainradar) (MIT); timetable and delays from pjay-in (CC BY 4.0) and India GTFS; stations and tracks © OpenStreetMap contributors (ODbL); street map by OpenFreeMap.
+* Credits: built on [TrainRadar](https://github.com/CodeSarthak/trainradar) (MIT, see `frontend/src/railmap`); photos from Wikimedia Commons; timetable and delays from pjay-in (CC BY 4.0) and India GTFS; stations and tracks © OpenStreetMap contributors (ODbL); street map by OpenFreeMap; satellite pictures by EOxCloudless 2016.
 
 ### 🎮 Interactive 3D WebGL Train Experience
 - **Aerodynamic 3-Car Rake**: Procedural Vande Bharat-style express train with rotating bogie wheels, suspension oscillations, high-beam headlights, and glowing amber destination LED display.

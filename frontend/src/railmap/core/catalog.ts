@@ -440,3 +440,29 @@ export type Performance = {
   history: [string, number][]
   legs?: (Interval | null)[]
 }
+
+// Files are fetched by ../data.ts, which hands its reader over here.
+type Reader = <T>(path: string, retry: number) => Promise<T>
+let reader: Reader | undefined
+export function installReader(value: Reader) {
+  reader = value
+}
+export async function readBundle<T>(path: string, _version = '', retry = 0) {
+  if (!reader) throw Error('No reader for the map data')
+  return reader<T>(path, retry)
+}
+const reports = new Map<string, Promise<Record<string, Performance>>>()
+export async function performanceFor(num: string) {
+  const id = num.slice(0, 2)
+  if (!reports.has(id)) {
+    if (reports.size > 6) reports.delete(reports.keys().next().value!)
+    reports.set(
+      id,
+      readBundle<Record<string, Performance>>('history/' + id).catch((e) => {
+        reports.delete(id)
+        throw e
+      }),
+    )
+  }
+  return (await reports.get(id)!)?.[num]
+}

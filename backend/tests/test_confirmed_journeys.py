@@ -60,9 +60,9 @@ def test_prefers_the_station_the_traveller_typed():
 
 
 def test_an_earlier_train_that_strands_you_does_not_hide_a_later_one():
-    first = train("1", "NZM", "JP", D1, "13:00", "05:00", _2A=("AVAILABLE-1", 770))
-    # Reaches Kota at 22:50, over 6 hours before the 05:45. The 22:35 reaches it at 02:00.
-    early = train("20814", "JP", "KOTA", D1, "19:25", "03:25", _1A=("AVAILABLE-1", 1200))
+    first = train("1", "NZM", "JP", D1, "06:00", "05:00", _2A=("AVAILABLE-1", 770))
+    # Reaches Kota at 16:05, over 12 hours before the 05:45. The 22:35 reaches it at 02:00.
+    early = train("20814", "JP", "KOTA", D1, "12:05", "04:00", _1A=("AVAILABLE-1", 1200))
     journeys, _ = search([first, early, JP_KOTA, KOTA_NMH])
     assert journeys == [[("1", "NZM"), ("19713", "JP"), ("19816", "KOTA")]]
 
@@ -98,3 +98,82 @@ def test_waitlisted_card_keeps_its_fare():
     wl = train("19713", "JP", "KOTA", D1, "22:35", "03:25", SL=("GNWL148/WL100", 185))
     it = ItineraryScorer.rank_itineraries([itinerary(wl, KOTA_NMH)])[0]
     assert (it.best_fare, it.best_fare_class) == (365, "SL")
+
+
+def journeys_for(trains, origin, dest, max_legs=5):
+    client = FakeClient(trains)
+    out = asyncio.run(TrainBusPlanner(client).search(origin, dest, D1, mode="trains", max_legs=max_legs))
+    return [[l["train_no"] for l in j["legs"]] for j in out["journeys"]], client
+
+
+def test_long_trip_gets_its_third_day():
+    # Seen live for Pune to Patna: the second train leaves two dates after the first.
+    a = train("01449", "PUNE", "DDU", D1, "15:40", "30:40", SL=("AVAILABLE-9", 700))
+    b = train("12141", "DDU", "PPTA", "28-12-2026", "00:25", "03:25", SL=("AVAILABLE-9", 200))
+    assert journeys_for([a, b], "PUNE", "PNBE")[0] == [["01449", "12141"]]
+
+
+def test_overnight_wait_is_allowed():
+    a = train("12060", "NZM", "KOTA", D1, "12:45", "06:10", _2S=("AVAILABLE-293", 200))
+    assert search([a, KOTA_NMH])[0] == [[("12060", "NZM"), ("19816", "KOTA")]]
+
+
+def test_small_station_uses_its_nearest_junction():
+    # Neemuch is 50 km from Chittorgarh, where many of its trains connect.
+    a = train("12963", "NZM", "COR", D1, "18:25", "10:15", _2A=("AVAILABLE-2", 900))
+    b = train("19818", "COR", "NMH", D2, "11:00", "01:10", SL=("AVAILABLE-92", 150))
+    assert search([a, b])[0] == [[("12963", "NZM"), ("19818", "COR")]]
+
+
+def test_no_searches_from_towns_nobody_reaches():
+    _, client = journeys_for([], "NDLS", "MAS")
+    assert client.asked and {d for _s, _t, d in client.asked} == {D1}
+    assert {s for s, _t, _d in client.asked} <= {"NDLS", "DLI", "NZM", "ANVT", "DEE", "DEC"}
+
+
+def test_finds_the_same_earliest_arrivals_as_trying_every_combination():
+    import itertools
+    import random
+    from app.train_bus import TRAINS_ONLY_WAIT_MIN
+    rnd = random.Random(7)
+    for _ in range(15):
+        planner = TrainBusPlanner(FakeClient([]))
+        places = sorted(planner._places(None, "PUNE", "PNBE", True), key=lambda p: p.progress)
+        legs = []
+        for a, b in itertools.combinations(places, 2):
+            if (a.key, b.key) == ("O", "D"):
+                continue
+            for _n in range(1 if rnd.random() < 0.6 else 0):
+                day = D1 if a.key == "O" else rnd.choice([D1, D2, "28-12-2026"])
+                legs.append(train(str(rnd.randrange(10**6)), a.stations[0], b.stations[0], day,
+                                  f"{rnd.randrange(24):02}:{rnd.randrange(60):02}", f"{rnd.randrange(3, 14):02}:00", SL=("AVAILABLE-1", 100)))
+
+        def times(t):
+            dep = datetime.datetime.strptime(f"{t['doj']} {t['departure_time']}", "%d-%m-%Y %H:%M")
+            return dep, dep + datetime.timedelta(hours=int(t["duration"][:2]))
+
+        best = {}
+
+        def walk(chain):
+            last = chain[-1]
+            if last["to_station"] == "PNBE":
+                key = (times(chain[0])[0], len(chain))
+                best[key] = min(best.get(key, times(last)[1]), times(last)[1])
+                return
+            if len(chain) == 4:
+                return
+            for t in legs:
+                wait = (times(t)[0] - times(last)[1]).total_seconds() / 60
+                if t["from_station"] == last["to_station"] and 60 <= wait <= TRAINS_ONLY_WAIT_MIN:
+                    walk(chain + [t])
+
+        for t in legs:
+            if t["from_station"] == "PUNE":
+                walk([t])
+        planner.client.trains = legs
+        out = asyncio.run(planner.search("PUNE", "PNBE", D1, mode="trains", max_legs=4))["journeys"]
+        got = {(j["dep"], j["leg_count"]): j["arr"] for j in out}
+        for (dep, _n), arr in ((k, v.strftime("%Y-%m-%dT%H:%M")) for k, v in best.items()):
+            # A worse journey may be dropped, but only when one at least as good is listed.
+            assert any(d >= dep.strftime("%Y-%m-%dT%H:%M") and a <= arr and n <= _n for (d, n), a in got.items())
+        assert all(any(a == v.strftime("%Y-%m-%dT%H:%M") for v in best.values()) for a in got.values())

@@ -132,8 +132,15 @@ _MISSING_COORDS = {
 }
 
 
+# The file puts Rani Kamalapati (Habibganj) 43 km from Bhopal; it is about 6 km away.
+_WRONG_COORDS = {'RKMP': (23.2217, 77.4400)}
+
+
 def _fill_missing_coordinates():
     """Give stations without coordinates a known position, or their city's or cluster's."""
+    for s in STATIONS_DATA:
+        if s.code in _WRONG_COORDS:
+            s.lat, s.lon = _WRONG_COORDS[s.code]
     by_cluster, by_city = {}, {}
     for s in STATIONS_DATA:
         if s.lat and s.lon:

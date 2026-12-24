@@ -32,7 +32,7 @@ Built with high-contrast glassmorphism, OLED dark mode, responsive mobile layout
 
 ### 🔁 More changes when trains are full
 - **Max trains filter** (quick filters and the All filters panel): 1 = direct only, 2 = the normal search, 3 to 5 also searches longer chains of trains through towns along the way.
-- Longer chains are shown only when **every train has a confirmed seat** right now, with an hour to 6 hours at each change. Every station of the start and end city is tried (Delhi trains to Jaipur leave from Delhi Cantt). Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
+- Longer chains are shown only when **every train has a confirmed seat** right now, with 1 to 12 hours at each change. It tries every station of the start and end city, up to 10 junctions on the way, and as many days as the trip takes. Uses the same planner as Train + Bus with buses turned off (`/api/train-bus?mode=trains`).
 - **Waitlist chance**: waitlisted classes show ConfirmTkt's own estimate (for example "78% chance"), passed through as-is. We never compute or invent one.
 
 ### 🚌 Train + Bus journeys

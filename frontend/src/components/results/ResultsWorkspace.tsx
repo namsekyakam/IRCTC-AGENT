@@ -1027,5 +1027,5 @@ function checkedText(c?: TrainBusChecked): string {
     return `The railway data source answered only ${c.searches_answered} of ${c.train_searches} searches, so this result is incomplete. Please search again in a minute.`;
   }
   if (c.trains_seen === 0) return 'We found no trains between the junctions on this route. Try another date above, or Train + Bus.';
-  return `We checked ${c.trains_seen} trains through ${c.towns} big junctions on the way, and ${c.trains_confirmed} had a confirmed seat, but none link up into a journey where every train is confirmed and each wait is 6 hours or less. If you can wait longer, use Via station. Try another date above, or Train + Bus.`;
+  return `We checked ${c.trains_seen} trains through ${c.towns} big junctions on the way, and ${c.trains_confirmed} had a confirmed seat, but none link up into a journey where every train is confirmed and each wait is 12 hours or less. If you can wait longer, use Via station. Try another date above, or Train + Bus.`;
 }

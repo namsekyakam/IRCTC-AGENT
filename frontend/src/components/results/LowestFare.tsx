@@ -56,7 +56,9 @@ export function showLowestCard(): boolean {
   const el = document.querySelector<HTMLElement>('[data-lowest-fare]');
   if (!el) return false;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+  // A card taller than the screen (phones) starts at its top, where the badge is.
+  const tall = el.offsetHeight > window.innerHeight - 200;
+  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: tall ? 'start' : 'center' });
   return true;
 }
 

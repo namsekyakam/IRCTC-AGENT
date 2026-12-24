@@ -500,6 +500,7 @@ html:not(.dark) .rw-warm {
 .lf-ring {
   position: relative;
   padding: 3px;
+  scroll-margin-top: 12px;
   border-radius: 20px;
   overflow: hidden;
   isolation: isolate;

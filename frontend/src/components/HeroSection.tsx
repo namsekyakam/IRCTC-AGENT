@@ -83,6 +83,9 @@ export interface SearchFieldsProps {
   setQuota: (q: string) => void;
   travelClass: string;
   setTravelClass: (c: string) => void;
+  /** Via station search only: adds a Via box between From and To. */
+  viaStation?: StationItem | null;
+  setViaStation?: (s: StationItem | null) => void;
 }
 
 /** The big From / To / Travel date / Class / Quota boxes, shared by the homepage and Modify search. */
@@ -98,6 +101,8 @@ export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
   setQuota,
   travelClass,
   setTravelClass,
+  viaStation = null,
+  setViaStation,
 }) => {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const d = parseIso(journeyDate);
@@ -106,23 +111,9 @@ export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
   const classLabel = CLASS_OPTIONS.find(([v]) => v === travelClass)?.[1] || travelClass;
   const quotaItem = IRCTC_QUOTAS.find((q) => q.code === quota);
   const quotaName = quotaItem?.label.replace(/\s*\(.*\)$/, '') || quota;
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1.25fr_1fr_1fr_1fr] rounded-2xl border border-[var(--rw-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--rw-border)]">
-      <div className="relative">
-        <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
-        <button
-          type="button"
-          onClick={handleSwap}
-          title="Swap From and To"
-          aria-label="Swap From and To"
-          className="absolute z-20 right-4 -bottom-5 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-right-5 w-10 h-10 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-md flex items-center justify-center hover:border-[var(--rw-primary)]"
-        >
-          <ArrowRightLeft className="w-4 h-4 rotate-90 lg:rotate-0" />
-        </button>
-      </div>
-      <div className="lg:pl-3">
-        <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
-      </div>
+  const box = 'grid grid-cols-1 rounded-2xl border border-[var(--rw-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--rw-border)]';
+  const dateClassQuota = (
+    <>
       <div className="grid grid-cols-2 lg:contents divide-x divide-[var(--rw-border)]">
         <Cell label="Travel date" value={dateValue} sub={dateSub} className="cursor-pointer">
           <button
@@ -161,6 +152,40 @@ export const SearchFieldsGrid: React.FC<SearchFieldsProps> = ({
           ))}
         </select>
       </Cell>
+    </>
+  );
+
+  if (setViaStation) {
+    return (
+      <div className="space-y-3">
+        <div className={`${box} lg:grid-cols-3`}>
+          <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
+          <StationInput variant="cell" label="Via (change trains here)" value={viaStation} onChange={setViaStation} placeholder="Your station" />
+          <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
+        </div>
+        <div className={`${box} lg:grid-cols-3`}>{dateClassQuota}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${box} lg:grid-cols-[1.25fr_1.25fr_1fr_1fr_1fr]`}>
+      <div className="relative">
+        <StationInput variant="cell" label="From" value={fromStation} onChange={setFromStation} placeholder="Leaving from" />
+        <button
+          type="button"
+          onClick={handleSwap}
+          title="Swap From and To"
+          aria-label="Swap From and To"
+          className="absolute z-20 right-4 -bottom-5 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-right-5 w-10 h-10 rounded-full border border-[var(--rw-border)] bg-[var(--rw-card)] text-[var(--rw-primary)] shadow-md flex items-center justify-center hover:border-[var(--rw-primary)]"
+        >
+          <ArrowRightLeft className="w-4 h-4 rotate-90 lg:rotate-0" />
+        </button>
+      </div>
+      <div className="lg:pl-3">
+        <StationInput variant="cell" label="To" value={toStation} onChange={setToStation} placeholder="Going to" />
+      </div>
+      {dateClassQuota}
     </div>
   );
 };

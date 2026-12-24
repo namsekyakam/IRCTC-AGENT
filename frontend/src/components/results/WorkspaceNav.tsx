@@ -22,7 +22,7 @@ interface WorkspaceNavProps {
   variant?: 'workspace' | 'hero';
   activeLabel?: string;
   /** Which page is showing: the first nav link is highlighted only on the search pages. */
-  page?: 'search' | 'agent' | 'seathop' | 'trainbus' | 'emergency';
+  page?: 'search' | 'agent' | 'seathop' | 'trainbus' | 'emergency' | 'via';
   /** Number of seat alerts whose seats have opened up (shown as a badge on Tools). */
   toolsBadge?: number;
 }
@@ -151,6 +151,11 @@ export const WorkspaceNav: React.FC<WorkspaceNavProps> = ({
           {(page === 'trainbus' || page === 'emergency') && (
             <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
               {page === 'trainbus' ? 'Train + Bus' : 'Reach anyhow'}
+            </span>
+          )}
+          {page === 'via' && (
+            <span aria-current="page" className="rw-nav-link rw-nav-active hidden sm:inline-flex">
+              Via station
             </span>
           )}
           <Dropdown label="My journeys" short="Journeys">

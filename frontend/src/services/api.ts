@@ -113,6 +113,42 @@ export async function searchRoutesREST(
   return res.json();
 }
 
+/** What a via-station search looked at, so an empty page can say which part of the journey is missing. */
+export interface ViaChecked {
+  searches: number;
+  answered: number;
+  first_trains: number;
+  first_confirmed: number;
+  second_trains: number;
+  second_confirmed: number;
+}
+
+/** Journeys that go through one chosen station. viaCity: any station of that city will do. */
+export async function searchViaStation(
+  fromCode: string,
+  viaCode: string,
+  toCode: string,
+  date: string,
+  quota = 'GN',
+  preferredClass?: string,
+  viaCity = false
+): Promise<SearchResponse & { via: string; checked: ViaChecked }> {
+  const params = new URLSearchParams({ from: fromCode, via: viaCode, to: toCode, date, quota });
+  if (preferredClass) params.set('class', preferredClass);
+  if (viaCity) params.set('via_city', 'true');
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/search/via?${params.toString()}`);
+  } catch {
+    throw new Error(SERVER_UNREACHABLE);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: res.status >= 500 ? SERVER_BUSY : 'Search request failed' }));
+    throw new Error(err.message || 'Search failed');
+  }
+  return res.json();
+}
+
 export async function getTrainSchedule(trainNo: string, date?: string): Promise<TrainScheduleResponse> {
   const params = new URLSearchParams();
   if (date) params.set('date', date);

@@ -12,6 +12,7 @@ import {
   Shuffle,
   Bus,
   Siren,
+  Waypoints,
   Ticket,
   MapPinned,
   Bot,
@@ -36,6 +37,7 @@ import { Modal } from './components/ui/Modal';
 import { AgentChatView } from './components/AgentChat/AgentChatView';
 import { VacancyFinderView } from './components/VacancyFinderView';
 import { TrainBusView } from './components/TrainBusView';
+import { ViaStationView } from './components/ViaStationView';
 import { ResultsWorkspace } from './components/results/ResultsWorkspace';
 import { WorkspaceNav } from './components/results/WorkspaceNav';
 import { ToastProvider, useToast } from './components/Toast';
@@ -107,7 +109,7 @@ const MainApp: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Active App Mode: 'OPTIMIZER' (Direct Search Engine - Default) or 'AGENT' (AI Chat Copilot)
-  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS' | 'EMERGENCY'>('OPTIMIZER');
+  const [activeMode, setActiveMode] = useState<'AGENT' | 'OPTIMIZER' | 'VACANCY' | 'TRAINBUS' | 'EMERGENCY' | 'VIA'>('OPTIMIZER');
 
   // Close menu on click outside
   useEffect(() => {
@@ -173,9 +175,12 @@ const MainApp: React.FC = () => {
     toStn: string;
     travelClass: string;
     date?: string;
+    quota?: string;
   } | null>(null);
 
   const [activeExportShare, setActiveExportShare] = useState<RouteItinerary | null>(null);
+  // The via station page keeps its own trip, so sharing from there passes the names and date along.
+  const [shareTrip, setShareTrip] = useState<{ from: string; to: string; date: string } | null>(null);
 
   // UI state
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
@@ -439,7 +444,10 @@ const MainApp: React.FC = () => {
       setActiveFareBreakdown({ fare, travelClass: cls, trainNo: no, trainName: name }),
     onOpenWatchdog: (no: string, name: string, fromStn: string, toStn: string, cls: string, legDate?: string) =>
       setActiveWatchdog({ trainNo: no, trainName: name, fromStn, toStn, travelClass: cls, date: legDate }),
-    onOpenExportShare: (itin: RouteItinerary) => setActiveExportShare(itin),
+    onOpenExportShare: (itin: RouteItinerary) => {
+      setShareTrip(null);
+      setActiveExportShare(itin);
+    },
   };
 
   const showWorkspace = activeMode === 'OPTIMIZER' && hasSearched;
@@ -453,6 +461,7 @@ const MainApp: React.FC = () => {
     else if (activeMode === 'VACANCY') title = `Seat-hop finder · ${base}`;
     else if (activeMode === 'TRAINBUS') title = `Train + Bus · ${base}`;
     else if (activeMode === 'EMERGENCY') title = `Reach anyhow · ${base}`;
+    else if (activeMode === 'VIA') title = `Via station · ${base}`;
     else if (hasSearched && fromStation && toStation) {
       const d = new Date(`${journeyDate}T00:00:00`);
       const day = Number.isNaN(d.getTime()) ? '' : `, ${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
@@ -649,6 +658,7 @@ const MainApp: React.FC = () => {
       { label: 'Seat-hop finder', onClick: () => setActiveMode('VACANCY') },
       { label: 'Train + Bus', onClick: () => setActiveMode('TRAINBUS') },
       { label: 'Reach anyhow (urgent travel)', onClick: () => setActiveMode('EMERGENCY') },
+      { label: 'Via station (choose where you change)', onClick: () => setActiveMode('VIA') },
       {
         label: openedAlertCount > 0 ? `Seat alerts (${openedAlertCount} open)` : `Seat alerts${seatAlerts.length ? ` (${seatAlerts.length})` : ''}`,
         onClick: () => setIsSeatAlertsOpen(true),
@@ -702,7 +712,7 @@ const MainApp: React.FC = () => {
         ) : showHome ? null : (
           <WorkspaceNav
             {...navProps}
-            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : 'seathop'}
+            page={activeMode === 'AGENT' ? 'agent' : activeMode === 'TRAINBUS' ? 'trainbus' : activeMode === 'EMERGENCY' ? 'emergency' : activeMode === 'VIA' ? 'via' : 'seathop'}
             onSearch={() => setActiveMode('OPTIMIZER')}
           />
         )}
@@ -723,7 +733,7 @@ const MainApp: React.FC = () => {
               onOpenWatchdog={(tNo, tName, fStn, tStn, tc, legDate) =>
                 setActiveWatchdog({ trainNo: tNo, trainName: tName, fromStn: fStn, toStn: tStn, travelClass: tc, date: legDate })
               }
-              onOpenExportShare={(it) => setActiveExportShare(it)}
+              onOpenExportShare={cardHandlers.onOpenExportShare}
               onSwitchToOptimizer={(orig, dest) => {
                 setActiveMode('OPTIMIZER');
                 if (orig && dest) {
@@ -738,6 +748,35 @@ const MainApp: React.FC = () => {
         ) : activeMode === 'VACANCY' ? (
           <main key="vacancy" id="main" tabIndex={-1} className="m-page flex-1 w-full">
             <VacancyFinderView />
+          </main>
+        ) : activeMode === 'VIA' ? (
+          <main key="via" id="main" tabIndex={-1} className="m-page flex-1 w-full">
+            <ViaStationView
+              initialFrom={fromStation}
+              initialTo={toStation}
+              initialDate={journeyDate}
+              initialQuota={quota}
+              initialClass={searchClass}
+              onSearchAnyStation={(from, to, date, q, cls) => {
+                setActiveMode('OPTIMIZER');
+                setFromStation(from);
+                setToStation(to);
+                setJourneyDate(date);
+                setQuota(q);
+                setSearchClass(cls);
+                executeSearch(from, to, date, q, cls);
+              }}
+              onOpenSchedule={cardHandlers.onOpenSchedule}
+              onOpenCoachLayout={cardHandlers.onOpenCoachLayout}
+              onOpenFareBreakdown={cardHandlers.onOpenFareBreakdown}
+              onOpenWatchdog={(no, name, fromStn, toStn, cls, legDate, q) =>
+                setActiveWatchdog({ trainNo: no, trainName: name, fromStn, toStn, travelClass: cls, date: legDate, quota: q })
+              }
+              onShare={(itin, trip) => {
+                setShareTrip(trip);
+                setActiveExportShare(itin);
+              }}
+            />
           </main>
         ) : activeMode === 'TRAINBUS' || activeMode === 'EMERGENCY' ? (
           <main key={activeMode} id="main" tabIndex={-1} className="m-page flex-1 w-full">
@@ -773,7 +812,7 @@ const MainApp: React.FC = () => {
                 <WorkspaceNav
                   {...navProps}
                   variant="hero"
-                  // The search card tabs already cover Trains, Train + Bus, Reach anyhow, Seat-hop, PNR, Live status and the AI agent,
+                  // The search card tabs already cover Trains, Train + Bus, Reach anyhow, Via station, Seat-hop, PNR, Live status and the AI agent,
                   // so the homepage bar only links what the tabs don't.
                   tools={[
                     { label: seatAlerts.length ? `Seat alerts (${seatAlerts.length})` : 'Seat alerts', onClick: () => setIsSeatAlertsOpen(true) },
@@ -786,6 +825,7 @@ const MainApp: React.FC = () => {
                 { label: 'Trains', icon: TrainFront, active: true },
                 { label: 'Train + Bus', icon: Bus, onClick: () => setActiveMode('TRAINBUS') },
                 { label: 'Reach anyhow', icon: Siren, onClick: () => setActiveMode('EMERGENCY') },
+                { label: 'Via station', icon: Waypoints, onClick: () => setActiveMode('VIA') },
                 { label: 'Seat-hop', icon: Shuffle, onClick: () => setActiveMode('VACANCY') },
                 { label: 'PNR status', icon: Ticket, onClick: () => setIsPnrModalOpen(true) },
                 { label: 'Live status', icon: MapPinned, onClick: () => setIsTrackModalOpen(true) },
@@ -908,7 +948,7 @@ const MainApp: React.FC = () => {
             fromStn={activeWatchdog.fromStn}
             toStn={activeWatchdog.toStn}
             travelClass={activeWatchdog.travelClass}
-            quota={quota}
+            quota={activeWatchdog.quota || quota}
             onClose={() => setActiveWatchdog(null)}
           />
         )}
@@ -918,9 +958,9 @@ const MainApp: React.FC = () => {
           <ExportShareModal
             isOpen={true}
             itinerary={activeExportShare}
-            fromName={fromStation?.name || activeExportShare.origin}
-            toName={toStation?.name || activeExportShare.destination}
-            doj={journeyDate}
+            fromName={shareTrip?.from || fromStation?.name || activeExportShare.origin}
+            toName={shareTrip?.to || toStation?.name || activeExportShare.destination}
+            doj={shareTrip?.date || journeyDate}
             onClose={() => setActiveExportShare(null)}
           />
         )}
@@ -939,7 +979,7 @@ const MainApp: React.FC = () => {
         {isHowItWorksOpen && (
           <Modal
             title="How Safarnama works"
-            subtitle="Six ways it finds a journey you can actually take"
+            subtitle="Seven ways it finds a journey you can actually take"
             icon={<Info className="w-5 h-5" />}
             onClose={() => setIsHowItWorksOpen(false)}
             width="max-w-lg"
@@ -957,6 +997,7 @@ const MainApp: React.FC = () => {
                 ['One change, done safely', 'Finds two-train journeys through big junctions, with enough time to change and a cab estimate if the second train leaves from another station.'],
                 ['Train + Bus', 'Mixes trains and government buses in any order, up to 5 legs, using live train seats and published state transport bus timetables. Private buses open on redBus.'],
                 ['Reach anyhow', 'For urgent travel: tries every mix of trains and buses and only uses trains with a confirmed seat right now, with backup buses for every bus leg.'],
+                ['Via station', 'You choose the station where you want to change. It only shows journeys through that station, with confirmed seats first.'],
               ].map(([title, text], i) => (
                 <li key={title} className="flex gap-3">
                   <span className="w-7 h-7 shrink-0 rounded-full bg-[var(--rw-primary-soft)] text-[var(--rw-primary)] text-[13px] font-bold flex items-center justify-center">

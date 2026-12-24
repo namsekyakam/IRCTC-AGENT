@@ -78,6 +78,8 @@ interface FiltersPanelProps {
   hubs: { code: string; name?: string | null }[];
   onApply: (f: ResultFilters) => void;
   onClose: () => void;
+  /** Via station search: the number of trains and the change station are already chosen. */
+  viaSearch?: boolean;
 }
 
 const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -90,7 +92,7 @@ const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, 
 const selectCls =
   'w-full h-10 px-3 rounded-xl border border-[var(--rw-border)] bg-[var(--rw-card)] text-[14px] text-[var(--rw-text)]';
 
-export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseClass, hubs, onApply, onClose }) => {
+export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseClass, hubs, onApply, onClose, viaSearch = false }) => {
   const [draft, setDraft] = useState<ResultFilters>(value);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -155,7 +157,7 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
             </div>
           </Group>
 
-          <Group title="Most trains in one journey">
+          {!viaSearch && <Group title="Most trains in one journey">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Most trains in one journey">
               {LEG_OPTIONS.map((o) => (
                 <button
@@ -176,7 +178,7 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
             <p className="text-[12px] text-[var(--rw-muted)] mt-1.5">
               3 or more trains: we also look for journeys with more changes, and only show them when every train has a confirmed seat.
             </p>
-          </Group>
+          </Group>}
 
           <Group title="Class">
             <label className="sr-only" htmlFor="rw-f-class">
@@ -246,14 +248,14 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({ open, value, baseCla
                 <option value={180}>At least 3 hours</option>
                 <option value={240}>At least 4 hours</option>
               </select>
-              <select aria-label="Transfer station" className={selectCls} value={draft.hub} onChange={(e) => set('hub', e.target.value)} disabled={hubs.length === 0}>
+              {!viaSearch && <select aria-label="Transfer station" className={selectCls} value={draft.hub} onChange={(e) => set('hub', e.target.value)} disabled={hubs.length === 0}>
                 <option value="ALL">{hubs.length ? 'Any transfer station' : 'No transfer stations'}</option>
                 {hubs.map((h) => (
                   <option key={h.code} value={h.code}>
                     Via {h.name ? `${h.name} (${h.code})` : h.code}
                   </option>
                 ))}
-              </select>
+              </select>}
             </div>
           </Group>
 

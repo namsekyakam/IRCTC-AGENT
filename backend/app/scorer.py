@@ -4,6 +4,7 @@ Prioritizes Confirmed/RAC seats, rewards direct lines, penalizes detours,
 optimizes layovers, and assigns clear Recommendation ranks.
 """
 
+import re
 from typing import List, Tuple
 try:
     from app.dedup import CleanItinerary, NormalizedLeg
@@ -80,6 +81,23 @@ class ItineraryScorer:
                 best_tag = tag
 
         return best_score, best_cls, best_desc, best_tag
+
+    @staticmethod
+    def _use_confirmed_fare(itin: CleanItinerary) -> None:
+        """A journey marked confirmed must show the price of its confirmed seats, not of a
+        cheaper class that is waitlisted. Each train uses its own cheapest confirmed class."""
+        picks = []
+        for leg in itin.legs:
+            fares = [(leg.fares_by_class[c], c) for c, i in leg.availability.items()
+                     if i.get("is_available") and leg.fares_by_class.get(c, 0) > 0]
+            if not fares:
+                itin.best_fare, itin.best_fare_class = 0, "None"
+                return
+            picks.append(min(fares))
+        itin.best_fare = sum(f for f, _ in picks)
+        itin.best_fare_class = " + ".join(dict.fromkeys(c for _, c in picks))
+        if itin.irctc_link:  # opens the first ticket, so use the first train's class
+            itin.irctc_link = re.sub(r"([?&]class=)[^&]*", rf"\g<1>{picks[0][1]}", itin.irctc_link)
 
     @classmethod
     def rank_itineraries(
@@ -198,6 +216,9 @@ class ItineraryScorer:
             # Travel duration penalty (deduct 1.2 points per hour of travel)
             duration_hours = itin.total_duration_minutes / 60.0
             score -= (duration_hours * 1.2)
+
+            if itin.booking_confidence == "CONFIRMED":
+                cls._use_confirmed_fare(itin)
 
             itin.score = round(score, 1)
             itin.status_summary = " | ".join(summaries)
